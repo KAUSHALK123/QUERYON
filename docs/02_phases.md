@@ -10,7 +10,7 @@
 - **Features:** M01, M04 (backend + UI), M06 (IQR engine), S01 (data quality), E01 (foundation), E02 (unit tests).
 - **Estimated Effort:** 3–5 hours
 - **Dependencies:** None (strict `D:` drive isolation via `env.ps1`).
-- **Current Status:** `IN PROGRESS` (Backend implemented & 12 tests passing; Phase 1 is not yet complete — frontend UI & end-to-end integration are pending)
+- **Current Status:** `IMPLEMENTED — NOT VERIFIED` (Backend `TESTED` 13/13; Frontend built & integrated; live browser visual verification pending Chrome DevTools connection)
 
 ### Phase 1 Implementation Checklist
 - [x] (`TESTED`) Set up Python 3.13 `.venv` on `D:` and install backend dependencies (`fastapi`, `uvicorn`, `pandas`, `duckdb`, `pydantic`, `python-multipart`, `pytest`, `httpx`)
@@ -22,11 +22,11 @@
 - [x] (`TESTED`) Implement chart data generator for Bar, Line, Pie, Scatter (`backend/app/services/charts.py`)
 - [x] (`TESTED`) Implement data quality checks (`backend/app/services/data_quality.py`)
 - [x] (`TESTED`) Implement IQR anomaly detection (`backend/app/services/anomaly.py`)
-- [x] (`TESTED`) Implement FastAPI routes & error handlers (`backend/app/main.py`, `backend/app/routes/datasets.py`)
-- [x] (`TESTED`) Write & run pytest suite verifying all 3 sample datasets and edge cases (12/12 passed)
-- [ ] (`BLOCKED` — awaiting user input) **UI Gate:** Obtain user's UI design screenshots & confirm charting library (`Recharts` vs `Plotly.js`)
-- [ ] (`NOT STARTED`) Scaffold React + TypeScript + Tailwind frontend and build screens matching user design
-- [ ] (`NOT STARTED`) Verify end-to-end frontend + backend integration in browser
+- [x] (`TESTED`) Implement FastAPI routes & bundled sample-loader (`backend/app/main.py`, `backend/app/routes/datasets.py`)
+- [x] (`TESTED`) Write & run pytest suite verifying all 3 sample datasets and edge cases (13/13 passed)
+- [x] (`TESTED`) Confirm charting library (`Recharts`) and inspect user UI reference images
+- [x] (`TESTED` build) Scaffold React + TypeScript + Tailwind + Recharts + Lucide frontend and implement all 5 Liquid Glass screens (`UploadWorkspace`, `AnalyticsOverview`, `DataExplorer`, `ChartStudio`, `DataQualityView`)
+- [ ] (`BLOCKED` — Chrome remote debugging unavailable) Verify end-to-end frontend + backend integration visually in browser and capture screenshots
 
 ### Phase 1 Acceptance Criteria
 - Multiple CSVs can be uploaded, listed, switched, and removed with session isolation. (Backend `TESTED`)

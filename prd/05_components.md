@@ -23,3 +23,7 @@
 ## 5. Data Quality & IQR Anomaly Detector (`backend/app/services/data_quality.py`, `anomaly.py`)
 - **What it does:** Flags missing values, exact duplicate rows, constant columns, mixed text/number columns, and statistical numeric outliers.
 - **How it works:** Computes `Q1`, `Q3`, and `IQR = Q3 - Q1` on suitable numeric columns (skipping IDs, constant columns, and columns with `< 4` values) and flags values outside `[Q1 - 1.5*IQR, Q3 + 1.5*IQR]`.
+
+## 6. Liquid Glass Frontend (`frontend/src/`)
+- **What it does:** Provides the desktop-first 5-screen QUERYON workspace (Upload, Analytics Overview, Data Explorer, Chart Studio, Data Quality) with light/dark glass themes and zero client-side analytical math.
+- **How it works:** Uses React + TypeScript + Tailwind CSS + Recharts + Lucide React, communicating with FastAPI via `frontend/src/services/api.ts` using a persistent `X-Session-ID` header.

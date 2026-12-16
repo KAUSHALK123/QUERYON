@@ -221,3 +221,23 @@ def test_all_four_chart_types_and_validation():
         headers={"X-Session-ID": "test-session-a"},
     )
     assert bad_line.status_code == 400
+
+
+def test_bundled_sample_datasets_endpoints():
+    samples = client.get("/api/datasets/samples")
+    assert samples.status_code == 200
+    names = {s["filename"] for s in samples.json()}
+    assert {"sales_data.csv", "student_performance.csv", "healthcare_visits.csv"}.issubset(names)
+
+    loaded = client.post(
+        "/api/datasets/samples/sales_data.csv",
+        headers={"X-Session-ID": "test-session-a"},
+    )
+    assert loaded.status_code == 200
+    assert loaded.json()["filename"] == "sales_data.csv"
+
+    missing = client.post(
+        "/api/datasets/samples/nonexistent.csv",
+        headers={"X-Session-ID": "test-session-a"},
+    )
+    assert missing.status_code == 404

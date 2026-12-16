@@ -39,3 +39,16 @@
   4. Flag values `< Q1 - 1.5 * IQR` or `> Q3 + 1.5 * IQR`.
   5. Skip columns with `< 4` non-null values or `IQR == 0`.
 - **Interview note:** An IQR outlier is *statistically unusual*, not automatically an error or fraud (e.g., a legitimate huge enterprise order).
+
+---
+
+## 7. Frontend Architecture & Concepts (Phase 1)
+- **React Components (`frontend/src/components/`):** Reusable UI building blocks (like `GlassPanel`, `KPICard`, `DataExplorer`, `ChartStudio`) that each take inputs called **props** and manage local interactive **state** (`useState`, `useEffect`).
+- **Props vs. State:**
+  - *Props* are passed down from a parent component (read-only, e.g., `profile` passed from `App.tsx` to `ChartStudio`).
+  - *State* is owned and updated inside a component (e.g., `chartType`, `page`, `searchInput`), triggering a re-render when updated.
+- **TypeScript Interfaces (`frontend/src/types/api.ts`):** Compile-time contracts matching our backend Pydantic models (`DatasetProfile`, `DashboardResponse`, `ChartResponse`, `AnomalyResponse`). If a field name is mistyped, `tsc` catches it before the code ever runs.
+- **API Calls & Frontend-Backend Communication (`frontend/src/services/api.ts`):** Uses `fetch` (for JSON endpoints) and `XMLHttpRequest` (for file upload progress) against FastAPI on port `8000`. The frontend never calculates sums, means, or IQR bounds itself—it sends parameters and renders the backend's exact JSON results.
+- **How Sessions Work:** `getSessionId()` generates a random ID stored in `localStorage` and sends it on every request in the `X-Session-ID` HTTP header so FastAPI isolates each user's uploaded CSVs.
+- **How Chart Data is Received & Rendered:** `ChartStudio` sends `{ chart_type, x_column, y_column, aggregation }` to `POST /api/datasets/{id}/chart`. FastAPI validates compatibility, aggregates via DuckDB, and returns `{ data: [{ x, y }, ...] }`, which **Recharts** renders as responsive SVG Bar, Line, Pie, or Scatter charts.
+- **How CSS Glassmorphism Works (`frontend/src/index.css`):** Combines a semi-transparent background (`rgba(244, 242, 237, 0.72)`), `backdrop-filter: blur(18px) saturate(125%)`, a subtle translucent border, and a soft inner highlight (`inset 0 1px 0 rgba(255,255,255,0.7)`), plus an `@supports not (backdrop-filter: blur(1px))` solid fallback.

@@ -1,8 +1,11 @@
 """FastAPI routes for Phase 1 CSV upload, profiling, preview, dashboard, quality, anomalies, and charts."""
 
+from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, File, Header, HTTPException, Query, UploadFile
+
+from app.config import PROJECT_ROOT
 
 from app.models import (
     AnomalyResponse,
@@ -71,6 +74,65 @@ async def upload_csv_files(
         raise HTTPException(status_code=400, detail=errors[0]["error"])
 
     return UploadResponse(uploaded=uploaded, errors=errors)
+
+
+@router.get("/samples")
+def list_sample_datasets() -> list[dict[str, str]]:
+    """List bundled sample CSV datasets available in sample_data/."""
+    sample_dir = PROJECT_ROOT / "sample_data"
+    if not sample_dir.exists():
+        return []
+    descriptions = {
+        "sales_data.csv": "Sales orders with dates, regions, products, revenue, profit, missing values & an outlier",
+        "student_performance.csv": "Student marks & attendance (no dates, boolean & constant column, low outlier)",
+        "healthcare_visits.csv": "Clinic visits with departments, age groups, wait times & billing outliers",
+    }
+    items = []
+    for path in sorted(sample_dir.glob("*.csv")):
+        items.append(
+            {
+                "filename": path.name,
+                "description": descriptions.get(path.name, "Sample CSV dataset"),
+            }
+        )
+    return items
+
+
+@router.post("/samples/{filename}", response_model=DatasetProfile)
+def load_sample_dataset(
+    filename: str,
+    x_session_id: Optional[str] = Header(default=None),
+) -> DatasetProfile:
+    """Load an allowlisted bundled sample CSV into the active session."""
+    session_id = _require_session(x_session_id)
+    safe_name = Path(filename).name
+    sample_path = (PROJECT_ROOT / "sample_data" / safe_name).resolve()
+    sample_dir = (PROJECT_ROOT / "sample_data").resolve()
+
+    if sample_path.parent != sample_dir or not sample_path.exists() or sample_path.suffix.lower() != ".csv":
+        raise HTTPException(status_code=404, detail=f"Sample dataset '{safe_name}' not found.")
+
+    try:
+        raw_bytes = sample_path.read_bytes()
+        df = validate_and_parse_csv(safe_name, raw_bytes)
+        dataset_id = new_dataset_id()
+        profile = profile_dataframe(
+            dataset_id=dataset_id,
+            filename=safe_name,
+            file_size_bytes=len(raw_bytes),
+            df=df,
+            created_at=utc_now_iso(),
+        )
+        session_store.add_dataset(
+            session_id=session_id,
+            filename=safe_name,
+            raw_bytes=raw_bytes,
+            df=df,
+            profile=profile,
+        )
+        return profile
+    except (CSVValidationError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("", response_model=list[DatasetProfile])

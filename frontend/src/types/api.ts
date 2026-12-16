@@ -1,0 +1,160 @@
+export type SemanticType = 'numeric' | 'categorical' | 'datetime' | 'boolean' | 'identifier';
+export type ChartType = 'bar' | 'line' | 'pie' | 'scatter';
+export type AggregationType = 'sum' | 'avg' | 'count' | 'min' | 'max';
+
+export interface ColumnProfile {
+  name: string;
+  raw_dtype: string;
+  semantic_type: SemanticType;
+  missing_count: number;
+  missing_pct: number;
+  unique_count: number;
+  min_value: string | number | null;
+  max_value: string | number | null;
+  mean: number | null;
+  median: number | null;
+  std: number | null;
+  sample_values: (string | number | boolean | null)[];
+}
+
+export interface DatasetProfile {
+  dataset_id: string;
+  filename: string;
+  file_size_bytes: number;
+  row_count: number;
+  column_count: number;
+  created_at: string;
+  columns: ColumnProfile[];
+  numeric_columns: string[];
+  categorical_columns: string[];
+  datetime_columns: string[];
+  boolean_columns: string[];
+  identifier_columns: string[];
+  duplicate_rows: number;
+  total_missing_cells: number;
+}
+
+export interface UploadResponse {
+  uploaded: DatasetProfile[];
+  errors: { filename: string; error: string }[];
+}
+
+export interface SampleDatasetInfo {
+  filename: string;
+  description: string;
+}
+
+export interface PreviewResponse {
+  dataset_id: string;
+  filename: string;
+  total_rows: number;
+  filtered_rows: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  columns: ColumnProfile[];
+  rows: Record<string, string | number | boolean | null>[];
+}
+
+export interface KPICardData {
+  label: string;
+  value: string | number;
+  subtitle?: string | null;
+}
+
+export interface CategoryDistribution {
+  column: string;
+  items: { label: string; count: number }[];
+  total_categories: number;
+  truncated: boolean;
+}
+
+export interface TimeTrend {
+  date_column: string;
+  metric_column: string;
+  points: { period: string; value: number }[];
+}
+
+export interface DashboardResponse {
+  dataset_id: string;
+  filename: string;
+  kpis: KPICardData[];
+  numeric_summaries: ColumnProfile[];
+  category_distributions: CategoryDistribution[];
+  time_trends: TimeTrend[];
+  duplicate_rows: number;
+  total_missing_cells: number;
+  completeness_pct: number;
+}
+
+export interface DataQualityIssue {
+  column: string | null;
+  issue_type: string;
+  severity: 'info' | 'warning' | 'high';
+  count: number;
+  percentage: number | null;
+  description: string;
+}
+
+export interface DataQualityResponse {
+  dataset_id: string;
+  filename: string;
+  row_count: number;
+  column_count: number;
+  duplicate_rows: number;
+  total_missing_cells: number;
+  completeness_pct: number;
+  issues: DataQualityIssue[];
+}
+
+export interface AnomalyItem {
+  column: string;
+  row_index: number;
+  value: number;
+  q1: number;
+  q3: number;
+  iqr: number;
+  lower_bound: number;
+  upper_bound: number;
+  direction: 'high' | 'low';
+  reason: string;
+  row_preview: Record<string, string | number | boolean | null>;
+}
+
+export interface SkippedAnomalyColumn {
+  column: string;
+  reason: string;
+}
+
+export interface AnomalyResponse {
+  dataset_id: string;
+  filename: string;
+  method: string;
+  total_anomalies: number;
+  anomalies: AnomalyItem[];
+  skipped_columns: SkippedAnomalyColumn[];
+  note: string;
+}
+
+export interface ChartRequest {
+  chart_type: ChartType;
+  x_column: string;
+  y_column?: string;
+  aggregation: AggregationType;
+  filter_column?: string;
+  filter_value?: string;
+  limit?: number;
+}
+
+export interface ChartResponse {
+  dataset_id: string;
+  chart_type: ChartType;
+  title: string;
+  x_label: string;
+  y_label: string;
+  aggregation: string | null;
+  data: { x: string | number; y: number }[];
+  total_points: number;
+  sampled_or_truncated: boolean;
+  disclosure: string | null;
+}

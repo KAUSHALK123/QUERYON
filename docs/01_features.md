@@ -10,7 +10,7 @@
 | M01 | **CSV Upload & Validation** | Upload one or more CSVs in a session; validate format, encoding, size, non-empty, headers; show names, dimensions, columns, types, preview; select/remove active dataset. | Phase 1 |
 | M02 | **Natural-Language Question Answering** | Ask business questions (e.g., "Which region generated the highest revenue?") and receive calculated answers grounded in DuckDB/Pandas (never LLM-invented numbers). | Phase 2 |
 | M03 | **Business Insights & Summaries** | Generate dataset overview and insights (top/bottom groups, totals, averages, time changes) from computed statistics. | Phase 1 (stats) / Phase 3 (AI summaries) |
-| M04 | **Chart Generation** | Interactive Bar, Line, Pie, and Scatter charts with axis compatibility validation and point/category limits. | Phase 1 |
+| M04 | **Chart Generation** | Interactive Bar, Line, Pie, and Scatter charts rendered with **Recharts** (reconciled from earlier Plotly.js note) with axis compatibility validation and point/category limits. | Phase 1 |
 | M05 | **Generate SQL (and/or Pandas)** | Display exact validated SQL and bound parameters behind an answer with copy support. | Phase 2 |
 | M06 | **Anomaly Detection with Explanations** | IQR-based numeric outlier detection (`Q1 - 1.5*IQR`, `Q3 + 1.5*IQR`), showing affected rows, column, value, bounds, and reason (excluding IDs/nulls, handling small/constant columns). | Phase 1 (IQR) / Phase 3 (AI explanations) |
 | M07 | **Explain Reasoning Behind Responses** | Concise "How this was calculated" section (dataset, metric, aggregation, filters, supporting numbers, assumptions). | Phase 3 |
