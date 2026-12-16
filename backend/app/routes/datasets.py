@@ -1,0 +1,193 @@
+"""FastAPI routes for Phase 1 CSV upload, profiling, preview, dashboard, quality, anomalies, and charts."""
+
+from typing import Optional
+
+from fastapi import APIRouter, File, Header, HTTPException, Query, UploadFile
+
+from app.models import (
+    AnomalyResponse,
+    ChartRequest,
+    ChartResponse,
+    DashboardResponse,
+    DataQualityResponse,
+    DatasetProfile,
+    PreviewResponse,
+    UploadResponse,
+)
+from app.services.analytics import build_adaptive_dashboard, get_data_preview
+from app.services.anomaly import detect_iqr_anomalies
+from app.services.charts import ChartValidationError, generate_chart_data
+from app.services.csv_validator import CSVValidationError, validate_and_parse_csv
+from app.services.data_quality import evaluate_data_quality
+from app.services.profiler import profile_dataframe
+from app.session_store import new_dataset_id, session_store, utc_now_iso
+
+router = APIRouter(prefix="/api/datasets", tags=["datasets"])
+
+
+def _require_session(x_session_id: Optional[str]) -> str:
+    if not x_session_id or not x_session_id.strip():
+        return "default-session"
+    return x_session_id.strip()
+
+
+@router.post("/upload", response_model=UploadResponse)
+async def upload_csv_files(
+    files: list[UploadFile] = File(...),
+    x_session_id: Optional[str] = Header(default=None),
+) -> UploadResponse:
+    session_id = _require_session(x_session_id)
+    if not files:
+        raise HTTPException(status_code=400, detail="No files were provided.")
+
+    uploaded: list[DatasetProfile] = []
+    errors: list[dict[str, str]] = []
+
+    for file in files:
+        filename = file.filename or "unnamed.csv"
+        try:
+            raw_bytes = await file.read()
+            df = validate_and_parse_csv(filename, raw_bytes)
+            dataset_id = new_dataset_id()
+            profile = profile_dataframe(
+                dataset_id=dataset_id,
+                filename=filename,
+                file_size_bytes=len(raw_bytes),
+                df=df,
+                created_at=utc_now_iso(),
+            )
+            session_store.add_dataset(
+                session_id=session_id,
+                filename=filename,
+                raw_bytes=raw_bytes,
+                df=df,
+                profile=profile,
+            )
+            uploaded.append(profile)
+        except (CSVValidationError, ValueError) as exc:
+            errors.append({"filename": filename, "error": str(exc)})
+
+    if not uploaded and errors:
+        raise HTTPException(status_code=400, detail=errors[0]["error"])
+
+    return UploadResponse(uploaded=uploaded, errors=errors)
+
+
+@router.get("", response_model=list[DatasetProfile])
+def list_datasets(
+    x_session_id: Optional[str] = Header(default=None),
+) -> list[DatasetProfile]:
+    session_id = _require_session(x_session_id)
+    return session_store.list_datasets(session_id)
+
+
+@router.get("/{dataset_id}/profile", response_model=DatasetProfile)
+def get_dataset_profile(
+    dataset_id: str,
+    x_session_id: Optional[str] = Header(default=None),
+) -> DatasetProfile:
+    session_id = _require_session(x_session_id)
+    try:
+        return session_store.get_dataset(session_id, dataset_id).profile
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/{dataset_id}/preview", response_model=PreviewResponse)
+def preview_dataset(
+    dataset_id: str,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=25, ge=1, le=100),
+    search: Optional[str] = Query(default=None),
+    sort_by: Optional[str] = Query(default=None),
+    sort_dir: str = Query(default="asc"),
+    filter_col: Optional[str] = Query(default=None),
+    filter_val: Optional[str] = Query(default=None),
+    x_session_id: Optional[str] = Header(default=None),
+) -> PreviewResponse:
+    session_id = _require_session(x_session_id)
+    try:
+        entry = session_store.get_dataset(session_id, dataset_id)
+        return get_data_preview(
+            entry.df,
+            entry.profile,
+            page=page,
+            page_size=page_size,
+            search=search,
+            sort_by=sort_by,
+            sort_dir=sort_dir,
+            filter_col=filter_col,
+            filter_val=filter_val,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/{dataset_id}/dashboard", response_model=DashboardResponse)
+def get_dashboard(
+    dataset_id: str,
+    x_session_id: Optional[str] = Header(default=None),
+) -> DashboardResponse:
+    session_id = _require_session(x_session_id)
+    try:
+        entry = session_store.get_dataset(session_id, dataset_id)
+        return build_adaptive_dashboard(entry.df, entry.profile)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/{dataset_id}/quality", response_model=DataQualityResponse)
+def get_data_quality(
+    dataset_id: str,
+    x_session_id: Optional[str] = Header(default=None),
+) -> DataQualityResponse:
+    session_id = _require_session(x_session_id)
+    try:
+        entry = session_store.get_dataset(session_id, dataset_id)
+        return evaluate_data_quality(entry.df, entry.profile)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/{dataset_id}/anomalies", response_model=AnomalyResponse)
+def get_anomalies(
+    dataset_id: str,
+    x_session_id: Optional[str] = Header(default=None),
+) -> AnomalyResponse:
+    session_id = _require_session(x_session_id)
+    try:
+        entry = session_store.get_dataset(session_id, dataset_id)
+        return detect_iqr_anomalies(entry.df, entry.profile)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/{dataset_id}/chart", response_model=ChartResponse)
+def build_chart(
+    dataset_id: str,
+    request: ChartRequest,
+    x_session_id: Optional[str] = Header(default=None),
+) -> ChartResponse:
+    session_id = _require_session(x_session_id)
+    try:
+        entry = session_store.get_dataset(session_id, dataset_id)
+        return generate_chart_data(entry.df, entry.profile, request)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ChartValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.delete("/{dataset_id}")
+def delete_dataset(
+    dataset_id: str,
+    x_session_id: Optional[str] = Header(default=None),
+) -> dict[str, str]:
+    session_id = _require_session(x_session_id)
+    try:
+        session_store.delete_dataset(session_id, dataset_id)
+        return {"status": "deleted", "dataset_id": dataset_id}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc

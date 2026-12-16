@@ -1,0 +1,11 @@
+student_id,student_name,subject,grade_level,attendance_pct,marks,passed,academic_year
+STU-001,Aarav,Mathematics,Grade 10,92,88,true,2025
+STU-002,Priya,Mathematics,Grade 10,95,94,true,2025
+STU-003,Rohan,Science,Grade 10,85,76,true,2025
+STU-004,Sneha,Science,Grade 10,90,82,true,2025
+STU-005,Kabir,English,Grade 10,78,65,true,2025
+STU-006,Ananya,English,Grade 10,88,79,true,2025
+STU-007,Vikram,Mathematics,Grade 10,12,34,false,2025
+STU-008,Meera,Science,Grade 10,96,,true,2025
+STU-009,Arjun,English,Grade 10,84,71,true,2025
+STU-010,Diya,Mathematics,Grade 10,91,85,true,2025

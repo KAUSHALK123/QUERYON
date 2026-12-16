@@ -1,0 +1,11 @@
+visit_id,visit_date,department,age_group,patient_age,wait_time_mins,bill_amount,insurance_covered
+VIS-501,2025-01-10,Cardiology,Senior,68,25,1250.50,true
+VIS-502,2025-01-15,Pediatrics,Child,8,15,320.00,true
+VIS-503,2025-02-01,Orthopedics,Adult,42,35,890.00,false
+VIS-504,2025-02-12,Cardiology,Senior,72,20,1400.00,true
+VIS-505,2025-02-20,Dermatology,Adult,31,18,210.00,true
+VIS-506,2025-03-05,Orthopedics,Senior,64,40,1100.00,true
+VIS-507,2025-03-18,Pediatrics,Child,5,12,280.00,true
+VIS-508,2025-03-27,Cardiology,Adult,51,165,9800.00,false
+VIS-509,2025-04-04,Dermatology,Adult,29,22,245.00,true
+VIS-510,2025-04-14,Orthopedics,Adult,37,30,,false

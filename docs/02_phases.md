@@ -1,0 +1,56 @@
+# 02 — Development Phases & Roadmap
+
+> **Statuses:** `NOT STARTED` | `IN PROGRESS` | `IMPLEMENTED — NOT VERIFIED` | `TESTED` | `BLOCKED`
+> Only mark tasks as `TESTED` after actually running and verifying them.
+
+---
+
+## Phase 1 — CSV Data Analytics Platform (No LLM)
+- **Objective:** Build a standalone, deterministic data analytics platform (upload, validation, profiling, interactive preview, adaptive dashboard, 4 chart types, data quality checks, IQR anomaly detection).
+- **Features:** M01, M04 (backend + UI), M06 (IQR engine), S01 (data quality), E01 (foundation), E02 (unit tests).
+- **Estimated Effort:** 3–5 hours
+- **Dependencies:** None (strict `D:` drive isolation via `env.ps1`).
+- **Current Status:** `IN PROGRESS` (Backend implemented & 12 tests passing; Phase 1 is not yet complete — frontend UI & end-to-end integration are pending)
+
+### Phase 1 Implementation Checklist
+- [x] (`TESTED`) Set up Python 3.13 `.venv` on `D:` and install backend dependencies (`fastapi`, `uvicorn`, `pandas`, `duckdb`, `pydantic`, `python-multipart`, `pytest`, `httpx`)
+- [x] (`TESTED`) Create sample CSV datasets in `sample_data/` (`sales_data.csv`, `student_performance.csv`, `healthcare_visits.csv`) with known expected values
+- [x] (`TESTED`) Implement backend config & session isolation (`backend/app/config.py`, `backend/app/session_store.py`)
+- [x] (`TESTED`) Implement CSV validation & ingestion (`backend/app/services/csv_validator.py`)
+- [x] (`TESTED`) Implement dataset profiling & type detection (`backend/app/services/profiler.py`)
+- [x] (`TESTED`) Implement adaptive dashboard analytics (`backend/app/services/analytics.py`)
+- [x] (`TESTED`) Implement chart data generator for Bar, Line, Pie, Scatter (`backend/app/services/charts.py`)
+- [x] (`TESTED`) Implement data quality checks (`backend/app/services/data_quality.py`)
+- [x] (`TESTED`) Implement IQR anomaly detection (`backend/app/services/anomaly.py`)
+- [x] (`TESTED`) Implement FastAPI routes & error handlers (`backend/app/main.py`, `backend/app/routes/datasets.py`)
+- [x] (`TESTED`) Write & run pytest suite verifying all 3 sample datasets and edge cases (12/12 passed)
+- [ ] (`BLOCKED` — awaiting user input) **UI Gate:** Obtain user's UI design screenshots & confirm charting library (`Recharts` vs `Plotly.js`)
+- [ ] (`NOT STARTED`) Scaffold React + TypeScript + Tailwind frontend and build screens matching user design
+- [ ] (`NOT STARTED`) Verify end-to-end frontend + backend integration in browser
+
+### Phase 1 Acceptance Criteria
+- Multiple CSVs can be uploaded, listed, switched, and removed with session isolation. (Backend `TESTED`)
+- Invalid CSVs (empty, malformed, non-CSV, duplicate/blank headers, oversized) are rejected with clear errors. (Backend `TESTED`)
+- Data preview supports pagination, search, sorting, and filtering. (Backend `TESTED`)
+- Dashboard adapts to different schemas (sales, students, healthcare) using real calculations. (Backend `TESTED`)
+- All 4 chart types (Bar, Line, Pie, Scatter) validate column compatibility and render real data. (Backend `TESTED`)
+- Missing values, duplicates, constant columns, and IQR anomalies are detected and explained. (Backend `TESTED`)
+- Zero LLM calls made in Phase 1. (`TESTED`)
+
+---
+
+## Phase 2 — Natural Language Processing & Query Engine
+- **Status:** `NOT STARTED`
+- **Dependencies:** Phase 1 complete + user approval of NLP strategy & LLM provider.
+
+## Phase 3 — Intelligent AI Analyst
+- **Status:** `NOT STARTED`
+- **Dependencies:** Phase 2 complete + user approval.
+
+## Phase 4 — Trust, Optimization & Differentiation
+- **Status:** `NOT STARTED`
+- **Dependencies:** Phase 3 complete + user approval.
+
+## Phase 5 — Testing, Documentation & Submission
+- **Status:** `NOT STARTED`
+- **Dependencies:** Phases 1–3 complete.

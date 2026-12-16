@@ -1,0 +1,39 @@
+# Local environment & storage (D: drive isolation)
+.venv/
+venv/
+.cache/
+.tmp/
+*.tmp
+.env
+.env.*
+!.env.example
+
+# Project data, uploads, databases, and logs
+data/
+*.db
+*.sqlite
+*.sqlite3
+*.duckdb
+*.duckdb.wal
+*.log
+
+# Python
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# Node / Frontend
+node_modules/
+.next/
+out/
+.vite/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

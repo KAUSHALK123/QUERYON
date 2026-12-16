@@ -1,0 +1,25 @@
+# 05 — Component Guide (Interview-Ready)
+
+> **Rule:** After building each feature/component, document **what it does** and **how it works** here in simple, plain English so you can explain it clearly in an interview.
+
+---
+
+## 1. Environment & Storage Isolation (`env.ps1`)
+- **What it does:** Makes sure every tool, package cache, temporary file, database, and uploaded CSV stays inside `D:\PROJECTS\DIGI-BACK-assignment` and never touches the `C:` drive.
+- **How it works:** Before running any install or app command, running `. .\env.ps1` sets PowerShell environment variables (`VIRTUAL_ENV`, `PIP_CACHE_DIR`, `npm_config_cache`, `TEMP`, `TMP`, `HF_HOME`, `DATA_DIR`, etc.) to point to local folders (`.venv/`, `.cache/`, `.tmp/`, `data/`).
+
+## 2. CSV Validator & Session Store (`backend/app/services/csv_validator.py`, `backend/app/session_store.py`)
+- **What it does:** Validates uploaded `.csv` files (non-empty, <=10 MB, <=100,000 rows, valid UTF-8/Latin-1 text, no blank or duplicate headers) and isolates datasets per user session (`X-Session-ID`).
+- **How it works:** Inspects the raw header row with Python's `csv.reader` before loading into Pandas so silent header renaming never happens, then stores the DataFrame in a thread-safe per-session dictionary and saves the raw CSV under `data/uploads/<session_id>/`.
+
+## 3. Dataset Profiler (`backend/app/services/profiler.py`)
+- **What it does:** Automatically detects each column's semantic type (`numeric`, `categorical`, `datetime`, `boolean`, `identifier`) and computes min, max, mean, median, standard deviation, unique counts, and missingness.
+- **How it works:** Uses conservative rules so IDs (`order_id`, `student_id`, `visit_id`) are never treated as numeric metrics, and plain text is never forced into dates.
+
+## 4. Adaptive Dashboard, Preview & Chart Engine (`backend/app/services/analytics.py`, `charts.py`)
+- **What it does:** Builds schema-adaptive KPIs, category distributions, monthly time trends, paginated/searchable/sortable previews, and validated Bar, Line, Pie, and Scatter chart data.
+- **How it works:** Registers only the active session's DataFrame inside an in-memory DuckDB connection per query, validates axis compatibility (e.g., no line chart on unordered text, no pie chart on negative values), and caps large outputs with explicit disclosures.
+
+## 5. Data Quality & IQR Anomaly Detector (`backend/app/services/data_quality.py`, `anomaly.py`)
+- **What it does:** Flags missing values, exact duplicate rows, constant columns, mixed text/number columns, and statistical numeric outliers.
+- **How it works:** Computes `Q1`, `Q3`, and `IQR = Q3 - Q1` on suitable numeric columns (skipping IDs, constant columns, and columns with `< 4` values) and flags values outside `[Q1 - 1.5*IQR, Q3 + 1.5*IQR]`.
