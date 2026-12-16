@@ -41,8 +41,18 @@
 ---
 
 ## Phase 2 — Natural Language Processing & Query Engine
-- **Status:** `NOT STARTED`
+- **Objective:** Answer natural-language questions accurately using deterministic planning first and structured LLM fallback when needed, compiling to parameterized DuckDB SQL.
+- **Features:** M02, M05
+- **Estimated Effort:** 3–5 hours
 - **Dependencies:** Phase 1 complete + user approval of NLP strategy & LLM provider.
+- **Current Status:** `IMPLEMENTED — VERIFIED` (19/19 pytest + 10/10 evaluation + frontend build pass; live LLM key not configured so LLM fallback verified via mock provider)
+- [x] (`TESTED`) Implement question normalizer (`normalizer.py`) and ordered column matcher with RapidFuzz (`column_matcher.py`)
+- [x] (`TESTED`) Implement deterministic intent & rule-based planner (`intent_parser.py`)
+- [x] (`TESTED`) Implement shared Pydantic `QueryPlan` & validator (`query_plan.py`, `query_validator.py`)
+- [x] (`TESTED`) Implement parameterized DuckDB SQL compiler & executor (`sql_builder.py`, `query_executor.py`, `answer_builder.py`)
+- [x] (`TESTED` with mock / key-unavailable handling) Implement OpenAI-compatible structured tool-calling fallback & usage tracker (`llm_provider.py`, `router.py`)
+- [x] (`TESTED` build) Implement `AssistantPanel.tsx`, quick question dock, route badges, and copyable SQL evidence drawer
+- [x] (`TESTED`) Write pytest cases for query validation, SQL injection safety, ambiguity clarification, and known answers (`test_phase2.py`)
 
 ## Phase 3 — Intelligent AI Analyst
 - **Status:** `NOT STARTED`

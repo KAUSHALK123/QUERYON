@@ -5,7 +5,9 @@ import type {
   DashboardResponse,
   DataQualityResponse,
   DatasetProfile,
+  LLMUsageSummary,
   PreviewResponse,
+  QueryResponse,
   SampleDatasetInfo,
   UploadResponse,
 } from '../types/api';
@@ -163,4 +165,23 @@ export async function generateChart(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
+}
+
+export async function getDatasetSuggestions(datasetId: string): Promise<string[]> {
+  return apiFetch<string[]>(`/api/datasets/${encodeURIComponent(datasetId)}/suggestions`);
+}
+
+export async function queryDataset(
+  datasetId: string,
+  question: string
+): Promise<QueryResponse> {
+  return apiFetch<QueryResponse>(`/api/datasets/${encodeURIComponent(datasetId)}/query`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question }),
+  });
+}
+
+export async function getNlpUsage(): Promise<LLMUsageSummary> {
+  return apiFetch<LLMUsageSummary>('/api/datasets/nlp/usage');
 }

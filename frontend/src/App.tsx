@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Send } from 'lucide-react';
 import { AnalyticsOverview } from './components/AnalyticsOverview';
+import { AssistantPanel } from './components/AssistantPanel';
 import { ChartStudio } from './components/ChartStudio';
 import { DataExplorer } from './components/DataExplorer';
 import { DataQualityView } from './components/DataQualityView';
@@ -37,6 +39,8 @@ export function App() {
   const [loadingAnalytics, setLoadingAnalytics] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [dockInput, setDockInput] = useState('');
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -182,6 +186,12 @@ export function App() {
                 message={errorMsg}
                 onRetry={() => setActiveDatasetId((id) => (id ? `${id}` : null))}
               />
+            ) : activeTab === 'assistant' ? (
+              <AssistantPanel
+                profile={activeProfile}
+                initialQuestion={pendingQuestion}
+                onConsumeInitialQuestion={() => setPendingQuestion(null)}
+              />
             ) : activeTab === 'explorer' ? (
               <DataExplorer profile={activeProfile} />
             ) : activeTab === 'charts' ? (
@@ -200,6 +210,42 @@ export function App() {
             )}
           </main>
         </div>
+
+        {/* Compact Floating Liquid Glass Question Dock */}
+        {activeProfile && activeTab !== 'assistant' && activeTab !== 'upload' && (
+          <div className="px-4 pb-4 md:px-6 md:pb-5">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!dockInput.trim()) return;
+                setPendingQuestion(dockInput.trim());
+                setDockInput('');
+                setActiveTab('assistant');
+              }}
+              className="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-2.5"
+            >
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--ocean-blue)] shrink-0">
+                Ask
+              </span>
+              <input
+                type="text"
+                value={dockInput}
+                onChange={(e) => setDockInput(e.target.value)}
+                placeholder={`Ask a question about ${activeProfile.filename} (e.g. "Which region has the highest revenue?")...`}
+                aria-label="Quick question dock"
+                className="flex-1 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!dockInput.trim()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ocean-deep)] text-[var(--pearl)] px-3 py-1.5 text-xs font-semibold hover:opacity-90 disabled:opacity-40 cursor-pointer"
+              >
+                <Send className="w-3 h-3" />
+                Ask
+              </button>
+            </form>
+          </div>
+        )}
       </div>
 
       {toast && (

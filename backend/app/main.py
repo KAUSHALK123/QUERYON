@@ -6,9 +6,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.routes.datasets import router as datasets_router
 
 app = FastAPI(
-    title="QUERYON — AI-Powered Data Analyst API (Phase 1)",
-    description="Deterministic CSV upload, profiling, adaptive analytics, charts, data quality, and IQR anomaly detection.",
-    version="0.1.0",
+    title="QUERYON — AI-Powered Data Analyst API (Phase 2)",
+    description="Deterministic CSV analytics + Hybrid NLP & LLM-assisted parameterized DuckDB query engine.",
+    version="0.2.0",
 )
 
 app.add_middleware(
@@ -24,4 +24,4 @@ app.include_router(datasets_router)
 
 @app.get("/api/health")
 def health_check() -> dict[str, str]:
-    return {"status": "ok", "phase": "1", "llm_enabled": "false"}
+    return {"status": "ok", "phase": "2", "hybrid_nlp": "enabled"}

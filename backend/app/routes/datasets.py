@@ -17,6 +17,8 @@ from app.models import (
     PreviewResponse,
     UploadResponse,
 )
+from app.nlp.query_plan import LLMUsageSummary, QueryRequest, QueryResponse
+from app.nlp.router import answer_question, generate_starter_questions, usage_tracker
 from app.services.analytics import build_adaptive_dashboard, get_data_preview
 from app.services.anomaly import detect_iqr_anomalies
 from app.services.charts import ChartValidationError, generate_chart_data
@@ -253,3 +255,35 @@ def delete_dataset(
         return {"status": "deleted", "dataset_id": dataset_id}
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/{dataset_id}/suggestions", response_model=list[str])
+def get_dataset_suggestions(
+    dataset_id: str,
+    x_session_id: Optional[str] = Header(default=None),
+) -> list[str]:
+    session_id = _require_session(x_session_id)
+    try:
+        entry = session_store.get_dataset(session_id, dataset_id)
+        return generate_starter_questions(entry.profile)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/{dataset_id}/query", response_model=QueryResponse)
+def query_dataset_nl(
+    dataset_id: str,
+    request: QueryRequest,
+    x_session_id: Optional[str] = Header(default=None),
+) -> QueryResponse:
+    session_id = _require_session(x_session_id)
+    try:
+        entry = session_store.get_dataset(session_id, dataset_id)
+        return answer_question(entry.df, entry.profile, request.question)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/nlp/usage", response_model=LLMUsageSummary)
+def get_nlp_usage() -> LLMUsageSummary:
+    return usage_tracker.summary()

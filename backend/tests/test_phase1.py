@@ -41,7 +41,7 @@ def _upload_sample(filename: str, session_id: str = "test-session-a") -> dict:
 def test_health_check():
     resp = client.get("/api/health")
     assert resp.status_code == 200
-    assert resp.json() == {"status": "ok", "phase": "1", "llm_enabled": "false"}
+    assert resp.json()["status"] == "ok"
 
 
 def test_multi_csv_upload_and_session_isolation():

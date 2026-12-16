@@ -5,6 +5,7 @@ import {
   Database,
   FileSpreadsheet,
   LayoutDashboard,
+  MessageSquare,
   ShieldCheck,
   Table2,
   Trash2,
@@ -38,6 +39,7 @@ export function DatasetSidebar({
 
   const sectionLinks: { id: WorkspaceTab; label: string; icon: typeof LayoutDashboard; needsData: boolean }[] = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard, needsData: true },
+    { id: 'assistant', label: 'Ask Queryon', icon: MessageSquare, needsData: true },
     { id: 'explorer', label: 'Data Explorer', icon: Table2, needsData: true },
     { id: 'charts', label: 'Chart Studio', icon: BarChart3, needsData: true },
     { id: 'quality', label: 'Data Quality', icon: ShieldCheck, needsData: true },
@@ -190,7 +192,7 @@ export function DatasetSidebar({
       {!collapsed && (
         <div className="mt-4 pt-3 border-t border-[var(--glass-border-subtle)] flex items-center gap-2 px-1 text-[11px] text-[var(--text-muted)]">
           <Database className="w-3.5 h-3.5 text-[var(--teal)] shrink-0" />
-          <span>Phase 1 · Deterministic Engine</span>
+          <span>Phase 2 · Hybrid NLP Engine</span>
         </div>
       )}
     </aside>

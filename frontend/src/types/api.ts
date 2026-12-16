@@ -158,3 +158,34 @@ export interface ChartResponse {
   sampled_or_truncated: boolean;
   disclosure: string | null;
 }
+
+export interface QueryResponse {
+  dataset_id: string;
+  filename: string;
+  question: string;
+  route: 'deterministic' | 'llm' | 'clarification' | 'unsupported';
+  answer: string;
+  columns: string[];
+  rows: Record<string, string | number | boolean | null>[];
+  sql: string | null;
+  sql_params: (string | number | boolean | null)[];
+  analytical_method: string;
+  chart: ChartResponse | null;
+  data_quality_warnings: string[];
+  assumptions: string[];
+  clarification_options: string[];
+  llm_called: boolean;
+  tokens_used: number;
+  execution_ms: number;
+}
+
+export interface LLMUsageSummary {
+  total_questions: number;
+  deterministic_count: number;
+  llm_assisted_count: number;
+  clarification_count: number;
+  llm_calls: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  llm_free_rate_pct: number;
+}

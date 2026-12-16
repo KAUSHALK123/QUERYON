@@ -25,5 +25,9 @@
 - **How it works:** Computes `Q1`, `Q3`, and `IQR = Q3 - Q1` on suitable numeric columns (skipping IDs, constant columns, and columns with `< 4` values) and flags values outside `[Q1 - 1.5*IQR, Q3 + 1.5*IQR]`.
 
 ## 6. Liquid Glass Frontend (`frontend/src/`)
-- **What it does:** Provides the desktop-first 5-screen QUERYON workspace (Upload, Analytics Overview, Data Explorer, Chart Studio, Data Quality) with light/dark glass themes and zero client-side analytical math.
+- **What it does:** Provides the desktop-first QUERYON workspace (Upload, Analytics Overview, Ask Queryon, Data Explorer, Chart Studio, Data Quality) with light/dark ocean glass themes and zero client-side analytical math.
 - **How it works:** Uses React + TypeScript + Tailwind CSS + Recharts + Lucide React, communicating with FastAPI via `frontend/src/services/api.ts` using a persistent `X-Session-ID` header.
+
+## 7. Hybrid NLP & LLM-Assisted Query Engine (`backend/app/nlp/`)
+- **What it does:** Answers natural-language questions about the active CSV using deterministic rules + RapidFuzz column matching first (`0` LLM calls), falling back to an OpenAI-compatible structured tool-calling planner only when needed.
+- **How it works:** Normalizes the question (`normalizer.py`), matches columns (`column_matcher.py`), parses intents (`intent_parser.py`), validates the `QueryPlan` with Pydantic (`query_validator.py`), compiles parameterized DuckDB SQL (`sql_builder.py`), and executes it in `query_executor.py`.

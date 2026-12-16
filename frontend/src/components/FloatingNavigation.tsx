@@ -1,6 +1,7 @@
 import {
   BarChart3,
   LayoutDashboard,
+  MessageSquare,
   Moon,
   Plus,
   ShieldCheck,
@@ -10,7 +11,7 @@ import {
 } from 'lucide-react';
 import { QueryonLogo } from './QueryonLogo';
 
-export type WorkspaceTab = 'upload' | 'overview' | 'explorer' | 'charts' | 'quality';
+export type WorkspaceTab = 'upload' | 'overview' | 'assistant' | 'explorer' | 'charts' | 'quality';
 
 interface FloatingNavigationProps {
   activeTab: WorkspaceTab;
@@ -23,6 +24,7 @@ interface FloatingNavigationProps {
 
 const NAV_ITEMS: { id: WorkspaceTab; label: string; icon: typeof LayoutDashboard; needsData: boolean }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, needsData: true },
+  { id: 'assistant', label: 'Ask Queryon', icon: MessageSquare, needsData: true },
   { id: 'explorer', label: 'Data Explorer', icon: Table2, needsData: true },
   { id: 'charts', label: 'Charts', icon: BarChart3, needsData: true },
   { id: 'quality', label: 'Data Quality', icon: ShieldCheck, needsData: true },

@@ -1,0 +1,349 @@
+# QUERYON — Interview Preparation & Technical Walkthrough
+
+> **Last Updated:** Phase 1 (Deterministic CSV Analytics Platform)  
+> **Rule:** Update this document after every completed phase so you can explain every feature, technology choice, data flow, and limitation in an interview without relying on AI.
+
+---
+
+## 1. What Have We Actually Built?
+
+- **What QUERYON is:** A desktop-first CSV data analytics web application (Phase 1) built with React + FastAPI + Pandas + DuckDB.
+- **What problem it solves:** Non-technical and technical users can upload raw CSV files and immediately get clean statistics, interactive charts, a searchable table, data quality warnings, and statistical anomaly detection—without writing Python or SQL.
+- **Who can use it:** Students, analysts, or business users who want quick, verifiable insights from CSV files.
+- **What a user can currently do:**
+  1. Upload one or more CSV files (or load 3 bundled sample CSVs).
+  2. Switch between uploaded datasets in a session-isolated sidebar.
+  3. View an automatic, schema-adaptive analytics dashboard.
+  4. Search, sort, filter, and paginate raw rows in Data Explorer.
+  5. Build Bar, Line, Pie, and Scatter charts in Chart Studio.
+  6. Inspect missing values, duplicates, constant columns, mixed types, and IQR outliers in Data Quality.
+- **Fully functional (backend tested + frontend built):** CSV upload/validation, dataset management, profiling, adaptive dashboard, Data Explorer, Chart Studio, Data Quality, IQR anomaly detection, and Ocean Liquid Glass UI. *(Automated browser screenshot verification is pending Chrome remote debugging.)*
+- **Partially implemented:** Business summaries (KPIs/stats work; AI narrative summaries are Phase 3) and anomaly explanations (IQR math + bound reasons work; AI explanations are Phase 3).
+- **Not implemented yet:** Natural-language chat (Phase 2), SQL code display (Phase 2), conversation context (Phase 3), caching/cost tracker/evaluation runner (Phase 4).
+- **Does it use AI or an LLM right now?** **No.** Phase 1 makes **zero** AI or LLM calls. Every number and chart is calculated deterministically by Python, Pandas, and DuckDB.
+
+---
+
+## 2. Features and Technologies Used
+
+| Feature | Technology / Library | Function or Method Used | How It Works in Simple Words |
+|---|---|---|---|
+| **CSV upload** | FastAPI + `python-multipart` + browser `XMLHttpRequest` | `upload_csv_files()` in `datasets.py`; `uploadCsvFiles()` in `api.ts` | Browser packs files into `FormData` and sends them over HTTP; `XMLHttpRequest` tracks upload `%` progress. |
+| **CSV validation** | Python `csv` + Pandas | `validate_and_parse_csv()` in `csv_validator.py` | Checks `.csv` extension, <=10 MB size, no null bytes, UTF-8/Latin-1 decoding, and uses `csv.reader` to reject blank or duplicate headers before Pandas loads the data. |
+| **Multiple dataset management** | Python `threading.Lock` + `pathlib` | `SessionStore.add_dataset()`, `list_datasets()`, `delete_dataset()` in `session_store.py` | Stores up to 5 datasets per `session_id` in RAM and saves raw CSVs under `data/uploads/<session_id>/`. |
+| **Data parsing** | Pandas (`2.2.3`) | `pd.read_csv(io.StringIO(text), ...)` | Converts raw CSV text into a 2D table (DataFrame) while treating `""`, `NA`, `null`, `None` as missing values. |
+| **Data type detection** | Pandas + Python `re` | `detect_semantic_type()` in `profiler.py` | Classifies each column as `boolean`, `identifier`, `numeric`, `datetime`, or `categorical` using conservative rules. |
+| **Missing value detection** | Pandas | `series.isna().sum()` in `profiler.py` | Counts empty/null cells per column and calculates missing percentage. |
+| **Duplicate detection** | Pandas | `df.duplicated().sum()` in `profiler.py` | Counts rows that are 100% identical across every column. |
+| **Statistical calculations** | Pandas + NumPy | `min()`, `max()`, `mean()`, `median()`, `std()` in `profiler.py` | Calculates summary statistics for `numeric` columns (skipping IDs). |
+| **Automatic dashboard** | DuckDB (`1.2.1`) + Pandas | `build_adaptive_dashboard()` in `analytics.py` | Runs `SUM`/`AVG`/`COUNT`/`GROUP BY` in DuckDB and monthly `YYYY-MM` grouping in Pandas based on detected column types. |
+| **Data filtering, search, sort** | Pandas | `get_data_preview()` in `analytics.py` | Filters exact column matches, searches substring across all columns, and calls `sort_values()`. |
+| **Pagination** | Pandas + FastAPI `Query` | `working.iloc[start:end]` in `analytics.py` | Slices only 15–100 rows for the requested page so the browser never freezes. |
+| **Chart generation** | DuckDB + Recharts (`3.11.3`) | `generate_chart_data()` in `charts.py`; `<BarChart>`, `<LineChart>`, `<PieChart>`, `<ScatterChart>` in `ChartStudio.tsx` | Backend validates column types and aggregates via DuckDB SQL; frontend draws responsive SVG charts with Recharts. |
+| **Anomaly detection** | Pandas | `detect_iqr_anomalies()` in `anomaly.py` | Uses `quantile(0.25)` (`Q1`) and `quantile(0.75)` (`Q3`) to flag values outside `[Q1 - 1.5*IQR, Q3 + 1.5*IQR]`. |
+| **Session management** | FastAPI `Header` + `localStorage` | `_require_session()` in `datasets.py`; `getSessionId()` in `api.ts` | Browser generates a random `X-Session-ID` once; backend keeps each session's datasets separate. |
+| **Frontend-backend communication** | REST JSON + `fetch` + Pydantic (`2.10.6`) | `apiFetch()` in `api.ts`; `BaseModel` schemas in `models.py` | React sends HTTP requests; FastAPI validates inputs/outputs with Pydantic and returns JSON. |
+| **Liquid Glass UI** | React (`19.3.1`) + TypeScript + Tailwind CSS (`4.3.5`) + Lucide React (`1.93.0`) | `GlassPanel.tsx`, `index.css`, `ocean-waves.svg`, `queryon-logo.svg` | Uses CSS `backdrop-filter: blur(...)` over a fixed ocean wave SVG wallpaper with crisp Lucide icons. |
+| **Testing** | Pytest (`8.3.4`) + HTTPX (`0.28.1`) | `TestClient(app)` in `test_phase1.py` | Simulates real HTTP uploads, queries, and error cases against FastAPI without needing a live browser. |
+
+---
+
+## 3. Complete Architecture
+
+```mermaid
+flowchart LR
+    U["User"] --> B["Browser (React + Recharts UI)"]
+    B -->|"HTTP / JSON / FormData + X-Session-ID"| API["FastAPI Backend (main.py + datasets.py)"]
+    API --> V["CSV Validator (Pandas)"]
+    API --> S["Session Store (RAM + data/uploads/)"]
+    API --> P["Profiler (Pandas)"]
+    API --> A["Analytics & Preview (DuckDB + Pandas)"]
+    API --> C["Chart Generator (DuckDB + Pandas)"]
+    API --> Q["Data Quality & IQR Anomaly (Pandas)"]
+    API -->|"JSON Response"| B
+```
+
+- **Why separate frontend and backend?** React handles layout, colors, and clicks; Python handles heavy data math, SQL, and security. They talk only through clean REST endpoints, so either side can be updated or replaced independently.
+- **Storage model:** QUERYON currently uses **three** kinds of storage together:
+  1. **Disk file storage (`data/uploads/<session_id>/`):** Stores the raw uploaded CSV files on `D:`.
+  2. **In-memory Python store (`SessionStore`):** Keeps active DataFrames and profiles in RAM for fast access. *(If the backend restarts, RAM resets.)*
+  3. **In-memory per-query DuckDB (`duckdb.connect(":memory:")`):** Created fresh for each analytical/chart query, registers only that user's DataFrame, runs SQL, and closes immediately. There is **no persistent database** in Phase 1.
+
+---
+
+## 4. Complete CSV Upload Journey (Step by Step)
+
+Suppose you upload `sales.csv`:
+```csv
+Product,Region,Revenue
+Laptop,South,50000
+Phone,North,20000
+Laptop,South,40000
+Phone,West,15000
+```
+
+1. **Browser receives file:** You drop `sales.csv` onto the dropzone or pick it via `<input type="file">` in `UploadWorkspace.tsx`. The browser gives React a `FileList` object.
+2. **React handles event:** `handleFiles()` converts `FileList` to a `File[]` array and calls `uploadCsvFiles(files, onProgress)` in `frontend/src/services/api.ts`.
+3. **Packing into `FormData`:** `FormData` is a browser container for sending files + key-value pairs. We append each file under the key `"files"`.
+4. **HTTP Request:** Browser sends `POST http://127.0.0.1:8000/api/datasets/upload` carrying the `X-Session-ID` header and the `FormData` body.
+5. **FastAPI receives it:** `upload_csv_files()` in `backend/app/routes/datasets.py` reads the raw bytes (`await file.read()`).
+6. **Validation (`csv_validator.py`):** `validate_and_parse_csv()` checks `.csv` extension, size <=10 MB, no null bytes, decodes text (`utf-8-sig`/`utf-8`/`latin-1`), and uses `csv.reader` on line 1 to confirm `["Product", "Region", "Revenue"]` has no blank or duplicate names.
+7. **Text -> Pandas DataFrame:** `pd.read_csv(io.StringIO(text))` turns the CSV string into a 4-row, 3-column DataFrame.
+8. **Type detection (`profiler.py`):** `profile_dataframe()` classifies `Product` (`categorical`), `Region` (`categorical`), `Revenue` (`numeric`).
+9. **Missing values & duplicates:** `df.isna().sum()` finds `0` missing cells; `df.duplicated().sum()` finds `0` duplicate rows.
+10. **Storage (`session_store.py`):** `session_store.add_dataset()` saves the raw bytes to `data/uploads/<session_id>/ds_<id>_sales.csv` and stores the DataFrame + `DatasetProfile` in RAM under your `session_id`.
+11. **Backend returns JSON:** FastAPI serializes the Pydantic `UploadResponse` into JSON (`200 OK`).
+12. **React updates state & requests dashboard:** `App.tsx` sets `activeDatasetId` and switches to `overview`. `useEffect` calls `GET /api/datasets/{id}/dashboard`, `/quality`, and `/anomalies`.
+13. **DuckDB calculates analytics (`analytics.py`):** DuckDB opens `:memory:`, runs `con.register("dataset", df)`, executes `SELECT SUM("Revenue"), AVG("Revenue") FROM dataset` -> `(125000, 31250)`, and closes.
+14. **React + Recharts render:** `AnalyticsOverview.tsx` displays `Total Revenue: 125,000`, `Avg: 31,250`, and passes category counts into Recharts `<BarChart>` to draw SVG bars.
+
+---
+
+## 5. How Analytics Actually Works (Using the 4-Row Example)
+
+- **Total revenue (`125,000`) & Average revenue (`31,250`):** DuckDB (`analytics.py` -> `build_adaptive_dashboard`): `SELECT SUM("Revenue") AS total_val, AVG("Revenue") AS avg_val FROM dataset WHERE "Revenue" IS NOT NULL`.
+- **Revenue by region / product:** DuckDB (`charts.py` -> `generate_chart_data`): `SELECT CAST("Region" AS VARCHAR) AS x, SUM("Revenue") AS y FROM dataset WHERE "Region" IS NOT NULL GROUP BY "Region" ORDER BY y DESC LIMIT ?`.
+- **Min (`15,000`) & Max (`50,000`) revenue:** Pandas (`profiler.py`): `non_null.min()` and `non_null.max()`.
+- **Number of rows (`4`) & Unique products (`2`):** Pandas (`profiler.py`): `len(df)` and `series.nunique(dropna=True)`.
+- **Missing values (`0`) & Duplicate rows (`0`):** Pandas (`profiler.py`): `df.isna().sum().sum()` and `df.duplicated().sum()`.
+
+---
+
+## 6. Pandas vs. DuckDB
+
+- **Pandas:** Python library for in-memory DataFrames (CSV parsing, type profiling, row slicing, quartiles).
+- **DuckDB:** Embedded analytical (OLAP) SQL database optimized for column-wise aggregations (`SUM`, `AVG`, `COUNT`, `GROUP BY`).
+- **Does DuckDB store data permanently?** No—`duckdb.connect(":memory:")` runs per query and reads the Pandas DataFrame via `con.register("dataset", df)`.
+- **Honest note:** In Phase 1 alone, Pandas *could* do these aggregations without DuckDB. We included DuckDB intentionally for **Phase 2**, where natural-language questions compile into parameterized SQL.
+
+---
+
+## 7. How the Dashboard Understands Different CSV Files
+
+QUERYON uses **deterministic heuristics** in `profiler.py` -> `detect_semantic_type()`:
+1. **Boolean:** Strictly `{true, false, yes, no}`.
+2. **Identifier:** Name matches `id`, `_id`, `phone`, `zip`, `postal`, `code`, or monotonic integer key.
+3. **Numeric:** `int`/`float` not caught above.
+4. **Datetime:** >=80% strings with `-`, `/`, or `:` that parse via `pd.to_datetime`.
+5. **Categorical:** Everything else.
+
+- **Adaptive behavior:** With a date column (`sales_data.csv`), Overview shows a **Monthly Trend Line Chart**. Without a date column (`student_performance.csv`), it shows a **Category Distribution Bar Chart**.
+- **Limitation:** Currency-formatted text (`$1,200`) is classified as `categorical`, and numeric IDs with non-standard names (e.g., `account_ref`) could be treated as `numeric`.
+
+---
+
+## 8. How Chart Generation Works
+
+Every chart change sends `POST /api/datasets/{id}/chart` to `charts.py` -> `generate_chart_data()`. **The frontend never calculates chart numbers.**
+- **Bar:** Categorical/datetime X + numeric Y (or `count`), capped at 25 categories.
+- **Line:** Requires `datetime` or `numeric` X (rejects unordered text with HTTP `400`); dates sorted `YYYY-MM`.
+- **Pie:** Categorical X + non-negative Y (rejects negative values with HTTP `400`).
+- **Scatter:** Two `numeric` columns, sampled at 500 points max with disclosure.
+
+---
+
+## 9. Anomaly Detection & Data Quality
+
+- **Data Quality (`data_quality.py`):** Reports missing counts/%, exact duplicate rows, constant columns, mixed text/number columns, and outlier counts—without modifying original CSV rows.
+- **IQR Anomaly Detection (`anomaly.py`):** Statistical **1.5× Interquartile Range** rule: `Q1` (25th percentile), `Q3` (75th percentile), `IQR = Q3 - Q1`, `Lower = Q1 - 1.5*IQR`, `Upper = Q3 + 1.5*IQR`.
+- **Why IQR over Isolation Forest / DBSCAN?** Fast, deterministic, zero training, and gives exact human-readable bounds.
+- **Limitations:** Global univariate IQR misses seasonal/group-specific anomalies and can flag valid large values; columns with `< 4` rows or `IQR == 0` are skipped.
+
+---
+
+## 10. Frontend Development Concepts in QUERYON
+
+- **React Components:** Reusable UI blocks (`KPICard.tsx`, `GlassPanel.tsx`).
+- **Props:** Read-only inputs passed from parent to child (`profile={activeProfile}`).
+- **State (`useState`) & Hooks (`useEffect`):** Local mutable state and lifecycle data fetching.
+- **TypeScript (`types/api.ts`):** Compile-time API contracts matching Pydantic schemas.
+- **Tailwind CSS v4, `fetch`/`XMLHttpRequest`, JSON, Recharts, `backdrop-filter` Glassmorphism:** Utility styling, REST calls with `X-Session-ID` and upload progress, SVG charts, and translucent frosted glass over `ocean-waves.svg`.
+
+---
+
+## 11. Backend Development Concepts in QUERYON
+
+- **FastAPI, Endpoints (`GET`/`POST`/`DELETE`), Pydantic, CORS, `X-Session-ID`, `pathlib`, Custom Exceptions (`CSVValidationError`, `ChartValidationError`), Modular Services, `env.ps1`, Pytest (`TestClient`).**
+
+---
+
+## 12. QUERYON vs. Power BI and Other Tools
+
+- **Today (Phase 1):** Power BI/Tableau have 100+ connectors, DAX, and enterprise publishing; Excel is best for manual cell editing; Jupyter+Pandas gives code flexibility. QUERYON is lightweight, zero-install, and pairs instant adaptive profiling with transparent IQR anomaly bounds.
+- **After All Planned Phases *(Future)*:** Deterministic-first NL planning + DuckDB SQL + LLM fallback + evidence drawer + cost tracker will differentiate QUERYON as a verifiable, cost-optimized hybrid AI analyst.
+
+---
+
+## 13. Important Engineering Decisions & Honest Weaknesses
+
+- **Strengths:** Analytics before AI, deterministic math, raw CSV preservation, strict upload validation, session isolation.
+- **Weaknesses:** In-memory `SessionStore` resets on server restart; `X-Session-ID` is client-supplied; comma-only CSVs; live browser visual verification pending Chrome remote debugging.
+
+---
+
+## 14. 20 Interview Questions & Beginner-Friendly Answers (Phase 1)
+
+1. **Why did you build QUERYON?** Let users explore CSVs with trustworthy, verifiable calculations (Python/DuckDB) instead of manual SQL or error-prone LLM math. *(Keywords: Deterministic analytics, FastAPI, React)* — *Follow-up: What will Phase 2 add?*
+2. **What happens when a CSV is uploaded?** React sends `FormData` + `X-Session-ID` to `POST /api/datasets/upload`; FastAPI validates size/headers, parses with Pandas, profiles types, stores in `SessionStore`, and returns JSON. *(Keywords: `FormData`, `csv.reader`, `pd.read_csv`)* — *Follow-up: Why check headers before Pandas?*
+3. **Why FastAPI?** Fast, typed with Pydantic for automatic validation, and native Python integration with Pandas/DuckDB. *(Keywords: ASGI, Pydantic, OpenAPI)* — *Follow-up: How does Pydantic handle bad requests?*
+4. **Why Pandas and DuckDB?** Pandas handles CSV parsing, profiling, and quartiles; DuckDB runs fast in-memory SQL aggregations and prepares the SQL engine for Phase 2. *(Keywords: DataFrame, OLAP, zero-copy registration)* — *Follow-up: Could Phase 1 work without DuckDB?*
+5. **How do you detect anomalies?** 1.5× IQR on eligible numeric columns (excluding IDs and constant columns), flagging values outside `[Q1 - 1.5*IQR, Q3 + 1.5*IQR]`. *(Keywords: Quartiles, IQR, outliers)* — *Follow-up: When does IQR fail?*
+6. **How do you generate dashboards dynamically?** `profiler.py` detects semantic types and `analytics.py` adapts KPIs, category bars, and monthly trends (skipping trends if no date column exists). *(Keywords: Schema-adaptive, heuristics)* — *Follow-up: What happens with no date column?*
+7. **How do you handle different dataset structures?** Zero hardcoded column names; types and metrics are discovered dynamically on upload. *(Keywords: Semantic types, dynamic profiling)* — *Follow-up: How can heuristics misclassify?*
+8. **How do you prevent invalid uploads?** Rejects non-`.csv`, >10 MB, >100k rows, null bytes, empty files, and blank/duplicate headers. *(Keywords: Input validation, `CSVValidationError`)* — *Follow-up: Why not let Pandas rename duplicates?*
+9. **How do you isolate users' datasets?** `X-Session-ID` header from `localStorage` namespaces both RAM and `data/uploads/<session_id>/`. *(Keywords: Session isolation, `threading.Lock`)* — *Follow-up: Is this production auth?*
+10. **How is QUERYON different from Power BI?** Power BI is an enterprise BI suite; QUERYON is a lightweight web workspace focused on instant CSV profiling, IQR bounds, and upcoming verifiable NL querying. *(Keywords: Scope, MVP, verifiability)* — *Follow-up: Where is Power BI better?*
+11. **What are the current limitations?** RAM session resets on restart, 10 MB / 100k row cap, comma-only CSVs, no NL chat yet. *(Keywords: Single-process, Phase 1 scope)* — *Follow-up: How would you add persistence?*
+12. **Where is AI used right now?** Nowhere yet—Phase 1 uses zero LLM calls by design. *(Keywords: Deterministic baseline)* — *Follow-up: Why not start with an LLM wrapper?*
+13. **Why exclude ID columns from numeric stats?** Averaging IDs or flagging zip codes as outliers is meaningless. *(Keywords: Identifier detection, semantic types)* — *Follow-up: What if a metric is named `code`?*
+14. **How do you prevent SQL injection in DuckDB?** Column names are allowlisted and double-quote escaped (`_quote_ident`); values use `?` bound parameters. *(Keywords: Parameterized queries, allowlisting)* — *Follow-up: Why not f-strings for values?*
+15. **How do you ensure chart compatibility?** `charts.py` rejects Line charts on text, Pie charts on negative values, and Scatter on non-numeric columns. *(Keywords: Axis validation, `ChartValidationError`)* — *Follow-up: How do you handle 10k scatter points?*
+16. **Why paginate Data Explorer on the server?** Rendering 100k DOM rows freezes the browser; server-side slicing sends 15–100 rows. *(Keywords: Server-side pagination, `iloc`)* — *Follow-up: How does search interact with pagination?*
+17. **What is CORS?** Cross-Origin Resource Sharing lets React (`:5173`) call FastAPI (`:8000`) in the browser. *(Keywords: Same-origin policy, `CORSMiddleware`)* — *Follow-up: What happens in production?*
+18. **How does Liquid Glass stay readable?** `backdrop-filter: blur()` on containers only; higher-opacity frosted pearl (`0.54`) with `#102D38` dark text for tables/KPIs. *(Keywords: `backdrop-filter`, contrast)* — *Follow-up: Why not `opacity: 0.5` on the card?*
+19. **How did you test correctness?** 3 sample CSVs with manually verified totals and outliers asserted in 13 `pytest` cases. *(Keywords: Known-answer fixtures, `TestClient`)* — *Follow-up: What is untested?*
+20. **How is Phase 1 ready for Phase 2?** Modular `SessionStore`, `DatasetProfile`, DuckDB execution, and `charts.py` are ready for a structured query compiler. *(Keywords: Modular services, LLM-free routing)* — *Follow-up: How will you prevent LLM hallucinations?*
+
+
+---
+
+# PHASE 2 — Hybrid NLP, LLM & Analytical Query Engine
+
+> **Phase 2 Summary:** Adds natural-language querying using a **deterministic-first** NLP engine (0 LLM calls for common analytical questions) with an **OpenAI-compatible structured tool-calling LLM fallback** for complex phrasing. All calculations still run in DuckDB and Pandas.
+
+---
+
+## A. Feature and Technology Mapping
+
+| Feature | Library / Technology | Important Function | How It Works | Why We Use It |
+|---|---|---|---|---|
+| **Question normalization** | Python `re` | `normalize_question()` (`normalizer.py`) | Cleans whitespace/punctuation, preserves quoted strings, turns number words (`"five"`) into digits (`5`). | Lightweight, zero external NLP model overhead. |
+| **Intelligent column matching** | `rapidfuzz` (`3.12.2`) + `re` | `match_column_phrase()` (`column_matcher.py`) | Checks exact -> normalized -> word overlap -> synonyms -> RapidFuzz `WRatio`/`token_sort_ratio` (`>= 78.0`). | Handles typos (`revnue` -> `revenue`) and flags ambiguity (`gross_revenue` vs `net_revenue`). |
+| **Intent & rule planning** | Python `re` + heuristics | `parse_deterministic_intent()` (`intent_parser.py`) | Maps phrases ("top 5", "monthly trend", "missing values", "anomalies") to a `QueryPlan`. | Answers standard questions in ~5–38 ms with 0 LLM cost. |
+| **Shared query plan & validation** | `pydantic` (`2.10.6`) | `QueryPlan`, `validate_query_plan()` (`query_plan.py`, `query_validator.py`) | Enforces allowed aggregations, column existence, numeric-only `SUM`/`AVG`, and chart compatibility. | Same safety gate protects both deterministic and LLM plans. |
+| **Safe SQL compilation** | Python string templates + DuckDB params | `compile_plan_to_sql()` (`sql_builder.py`) | Quotes allowlisted column names (`"region"`) and binds filter/limit values with `?`. | Prevents SQL injection and arbitrary code execution. |
+| **Execution & answer templates** | DuckDB (`1.2.1`) + Pandas | `execute_query_plan()`, `build_natural_answer()` (`query_executor.py`, `answer_builder.py`) | Runs SQL in `:memory:` DuckDB or delegates to Phase 1 services; formats factual answers. | Guarantees 100% real calculated numbers. |
+| **LLM fallback & tool calling** | Official `openai` SDK (`1.66.3`) | `OpenAILLMPlanner.plan_query()` (`llm_provider.py`) | Sends **schema-only** prompt + `submit_query_plan` tool schema (`max_tokens=350`, `timeout=15s`). | Handles complex phrasings without sending raw CSV rows. |
+| **Usage & cost tracking** | Python `threading.Lock` | `LLMUsageTracker` (`router.py`) | Counts deterministic vs. LLM queries, API calls, tokens, and `llm_free_rate_pct`. | Proves cost optimization with real numbers. |
+| **Assistant UI** | React + Recharts + Lucide | `AssistantPanel.tsx` + quick dock (`App.tsx`) | Shows route badge, starter questions, clarification chips, tables, charts, and copyable SQL. | Makes every answer transparent and auditable. |
+
+---
+
+## B. Complete User Query Journey
+
+Suppose a user asks: **"Which region generated the highest revenue?"**
+
+1. **User enters question:** Types it in `AssistantPanel.tsx` (or the floating dock in `App.tsx`).
+2. **React sends HTTP POST:** `queryDataset(datasetId, question)` in `frontend/src/services/api.ts` sends `POST /api/datasets/{id}/query` with `X-Session-ID`.
+3. **Backend locates dataset:** `query_dataset_nl()` in `routes/datasets.py` fetches `(df, profile)` from `SessionStore`.
+4. **Normalization (`normalizer.py`):** `normalize_question()` outputs `cleaned: "which region generated the highest revenue"`, `tokens: ["which", "region", "generated", "the", "highest", "revenue"]`.
+5. **Intent & Column Matching (`intent_parser.py` + `column_matcher.py`):**
+   - `"highest"` triggers `is_top_or_bottom = True` with `limit = 1`, `direction = "desc"`.
+   - `find_columns_in_question` matches `"revenue"` (`numeric`) and `"region"` (`categorical`).
+6. **Query Plan Created (`QueryPlan`):**
+   ```json
+   {
+     "analysis_type": "top_n",
+     "metric": "revenue",
+     "aggregation": "sum",
+     "group_by": ["region"],
+     "sort": { "field": "aggregated_value", "direction": "desc" },
+     "limit": 1
+   }
+   ```
+7. **Pydantic Validation (`query_validator.py`):** Confirms `"revenue"` is `numeric` and `"region"` exists in `profile.columns`.
+8. **SQL Generation (`sql_builder.py`):**
+   - SQL: `SELECT "region", SUM("revenue") AS aggregated_value FROM dataset WHERE "revenue" IS NOT NULL AND "region" IS NOT NULL GROUP BY "region" ORDER BY aggregated_value DESC LIMIT ?`
+   - Params: `[1]`
+9. **DuckDB Execution (`query_executor.py`):** Registers `df` in `:memory:` DuckDB and returns `[{"region": "North", "aggregated_value": 47100.0}]`.
+10. **Answer Generation (`answer_builder.py`):** `"North has the highest sum of revenue: 47,100."`
+11. **Frontend Displays Result:** `AssistantPanel.tsx` renders the `Deterministic Analysis` badge, answer text, table, and expandable SQL + bound parameters.
+
+---
+
+## C. Traditional NLP Concepts
+
+- **NLP (Natural Language Processing):** Teaching software to understand human text.
+- **Tokenization:** Splitting a sentence into words/tokens (`"top 5 customers"` -> `["top", "5", "customers"]`).
+- **Regular Expressions (`re`):** Pattern-matching rules (e.g., catching `"top 5"` or `"where region = North"`).
+- **Intent Recognition:** Identifying *what* the user wants (`sum`, `top_n`, `trend`, `anomalies`).
+- **Synonym Mapping:** Mapping business words (`"sales"`, `"turnover"`) to real column names (`"revenue"`).
+- **Fuzzy Matching (`RapidFuzz`):** Measuring character similarity between `"revnue"` and `"revenue"` (0–100 score).
+- **Schema Grounding:** Checking every matched word against the *actual* columns of the uploaded CSV so we never guess a missing column.
+- **ML vs. Traditional Programming:** Phase 2A–2D uses **traditional rule-based programming and string similarity algorithms**, not trained ML models.
+
+---
+
+## D. LLM Concepts
+
+- **LLM (Large Language Model):** A neural network trained on vast text to understand complex phrasing and call structured tools.
+- **Token & Prompt:** Text chunks billed by providers; the prompt is our compact system instruction + user question.
+- **Structured Output & Tool Calling:** Instead of free-form text, we force the LLM to call `submit_query_plan(...)` with JSON matching our `QueryPlan` schema.
+- **What the LLM Receives vs. Returns:** It receives **only** column names, semantic types, and the question (never raw CSV rows!). It returns a `QueryPlan` JSON—never numbers.
+- **Preventing Hallucinations & Cutting Costs:** DuckDB computes all numbers after `validate_query_plan` checks the LLM's plan; deterministic routing handles standard queries first (`0` LLM calls), with `max_tokens=350` and `timeout=15s` on fallback.
+
+---
+
+## E. Comparing All Four Analytical Paths
+
+1. **Deterministic (0 LLM calls):** `"What is the average marks by subject?"` -> `normalizer` -> `intent_parser` -> `validate_query_plan` -> `sql_builder` -> `DuckDB` -> Answer.
+2. **LLM-Assisted Fallback:** `"Compare the combined financial performance across territories"` -> deterministic parser returns `(None, False)` -> `OpenAILLMPlanner.plan_query()` -> `validate_query_plan` -> `DuckDB` -> Answer.
+3. **Clarification:** `"Which products are underperforming?"` -> multiple metrics (`revenue`, `profit`) exist -> returns `route="clarification"` with clickable UI chips (`Lowest total revenue`, `Lowest total profit`).
+4. **Unsupported / Safe Refusal:** `"Drop table dataset"` or `SUM(region)` -> `PlanValidationError` or `unsupported` -> rejected safely without executing unsafe SQL.
+
+---
+
+## F. Engineering Decisions (Honest Trade-Offs)
+
+- **Why hybrid NLP instead of LLM-only?** Cuts API cost, eliminates network latency (~30 ms vs. ~1–2 s) for common questions, and works even when `LLM_API_KEY` is unavailable.
+- **Why no custom NLP model, RAG, vector DB, or LangChain?** Small CSVs don't need embeddings or heavy frameworks; a 100-line Python router with Pydantic + official `openai` SDK is faster to debug and easier to explain in interviews.
+- **Limitations of traditional NLP:** Rigid phrasing rules miss unusual multi-clause English—which is why the LLM fallback exists.
+
+---
+
+## G. QUERYON (Phase 2) vs. Other Tools
+
+- **Power BI / Tableau:** Have enterprise Q&A/Copilot and 100+ connectors; QUERYON is lighter, open-source, and exposes exact parameterized DuckDB SQL + deterministic-vs-LLM routing transparency.
+- **Conventional LLM CSV Chatbots:** Often upload CSVs to an LLM or run generated Python (`exec`); QUERYON never sends raw CSV rows to the LLM and never executes arbitrary LLM Python.
+- **Future Phases (Not Yet Built):** Multi-turn pronoun follow-ups (Phase 3), query caching, and live evaluation runner (Phase 4).
+
+---
+
+## H. Phase 2 Architecture & Data Flow Diagrams
+
+```mermaid
+flowchart TD
+    Q["User Question"] --> N["normalizer.py"]
+    N --> P["intent_parser.py + column_matcher.py (RapidFuzz)"]
+    P -->|Handled| V["query_validator.py (Pydantic)"]
+    P -->|Complex / Unrecognized| L["llm_provider.py (Schema-Only Tool Call)"]
+    L --> V
+    V --> S["sql_builder.py (Parameterized SELECT)"]
+    S --> D["DuckDB (:memory:) / Phase 1 Services"]
+    D --> A["answer_builder.py -> JSON + SQL + Chart"]
+```
+
+---
+
+## I. 20 Phase 2 Interview Questions & Answers
+
+1. **What makes QUERYON a "hybrid" NLP system?** It runs deterministic rules + RapidFuzz first (0 LLM calls) and calls an LLM only when deterministic parsing cannot understand the question. *(Keywords: Hybrid NLP, deterministic-first, cost optimization)*
+2. **Why not send the whole CSV to the LLM?** Cost, token limits, privacy, and hallucination risk; sending only column names and types keeps prompts tiny and safe. *(Keywords: Schema grounding, data privacy)*
+3. **How do you stop the LLM from inventing numbers?** The LLM only outputs a `QueryPlan` (columns + aggregation); DuckDB calculates the actual numbers. *(Keywords: Separation of planning and execution)*
+4. **What is RapidFuzz and how do you use it?** A fast string-similarity library used in `column_matcher.py` to match typos like `revnue` to `revenue` above a `78.0` threshold. *(Keywords: Fuzzy matching, `token_sort_ratio`, threshold)*
+5. **How do you handle ambiguous columns like `gross_revenue` vs `net_revenue`?** If two columns score within `AMBIGUITY_GAP` (8 points) or both contain the matched word, QUERYON returns `clarification` chips instead of guessing. *(Keywords: Ambiguity detection, clarification)*
+6. **How does `sql_builder.py` prevent SQL injection?** Column names are allowlisted against `DatasetProfile` and double-quote escaped, while filter/limit values are bound as `?` parameters. *(Keywords: Parameterized SQL, allowlisting)*
+7. **Why use the same `QueryPlan` Pydantic model for both rules and the LLM?** One validator (`validate_query_plan`) enforces security and type rules regardless of whether a rule or an LLM created the plan. *(Keywords: Single source of truth, Pydantic)*
+8. **What happens if the LLM tries to `SUM` a text column?** `validate_query_plan` raises `PlanValidationError` because `sum`/`avg`/`median` require `semantic_type == "numeric"`. *(Keywords: Semantic validation)*
+9. **What happens if `LLM_API_KEY` is missing or the API is down?** `OpenAILLMPlanner` raises `LLMUnavailableError`; deterministic queries keep working normally and fallback queries show a clear unavailability message. *(Keywords: Graceful degradation)*
+10. **Why did you avoid LangChain and vector databases?** Structured CSV queries are exact SQL aggregations, not document similarity search; direct SDK + Pydantic is simpler and faster. *(Keywords: KISS principle, no over-engineering)*
+11. **What is tool calling in an LLM API?** Giving the model a JSON function schema (`submit_query_plan`) so it returns structured arguments instead of prose. *(Keywords: Tool calling, structured output)*
+12. **How do you measure LLM cost savings?** `LLMUsageTracker` counts deterministic vs. LLM queries and computes `llm_free_rate_pct = (deterministic / total) * 100`. *(Keywords: LLM-free rate, observability)*
+13. **How does QUERYON answer "Show monthly sales trends"?** `intent_parser.py` detects `"monthly"`/`"trends"` + date column, compiles `STRFTIME(TRY_CAST(...), '%Y-%m')` in DuckDB, and attaches a `line` chart. *(Keywords: Time bucketing, Recharts)*
+14. **How do you handle `"Which products are underperforming?"`?** Since "underperforming" is subjective when both `revenue` and `profit` exist, it asks the user to pick the metric via clarification chips. *(Keywords: Subjective metric clarification)*
+15. **How are Phase 1 features reused in Phase 2?** Questions about `"anomalies"`, `"missing values"`, `"duplicates"`, or `"summarize"` delegate directly to Phase 1's `detect_iqr_anomalies`, `evaluate_data_quality`, and `build_adaptive_dashboard`. *(Keywords: Code reuse, modularity)*
+16. **How did you test LLM fallback without spending API credits?** Using a `MockLLMProvider` implementing `LLMPlannerProtocol` alongside `UnavailableProvider` in `test_phase2.py`—and clearly distinguishing mocked vs. live tests. *(Keywords: Dependency injection, test double)*
+17. **What does the frontend show for answer trust?** A route badge (`Deterministic Analysis` vs `LLM-Assisted Analysis`), data quality warnings, result table, and copyable DuckDB SQL + bound parameters. *(Keywords: Transparency, auditability)*
+18. **What are the current limitations of Phase 2?** No multi-turn pronoun resolution yet (e.g., `"What about its monthly trend?"` is Phase 3), and live LLM calls require a user-supplied `.env` key. *(Keywords: Phase 3 scope)*
+19. **How do you protect against prompt injection inside CSV data?** Only schema names/types go to the LLM—never cell values—and user text is never interpolated into SQL. *(Keywords: Untrusted input, schema-only grounding)*
+20. **What is next in Phase 3?** Adding bounded session conversation context, follow-up resolution, and grounded AI business insight summaries. *(Keywords: Session context, Phase 3)*

@@ -9,8 +9,9 @@
 | **Analytical Engine** | DuckDB (in-memory per query) | Fast, zero-server SQL analytics directly over Pandas DataFrames; ideal for Phase 2 parameterized SQL. | Active (Phase 1) |
 | **Frontend** | React + TypeScript + Tailwind CSS (Vite) | Custom Liquid Glass UI freedom with type safety and fast Vite bundling. | Active (Phase 1) |
 | **Charts** | Recharts | Simple React integration, clean custom styling, supports Bar, Line, Pie, and Scatter charts, and easy to explain in interviews (Plotly.js not installed). | Active (Phase 1) |
-| **Testing** | Pytest + HTTPX | Fast deterministic unit and API integration tests. | Active (Phase 1) |
-| **LLM Integration** | *Deferred to Phase 2* | Zero LLM calls in Phase 1. | Deferred |
+| **Testing** | Pytest + HTTPX | Fast deterministic unit and API integration tests. | Active (Phase 1–2) |
+| **NLP & Column Matching** | Python `re` + `RapidFuzz` | Deterministic normalization, synonym mapping, and fuzzy column matching (`0` LLM calls). | Active (Phase 2) |
+| **LLM Fallback** | Official `openai` SDK (tool calling) | Low-cost structured `submit_query_plan` fallback for complex questions when deterministic NLP cannot parse reliably. | Active (Phase 2) |
 
 ## 2. Project Folder Structure
 

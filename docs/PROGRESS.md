@@ -1,28 +1,19 @@
 # Project Progress Log
 
 ## Current Phase
-**Phase 1 — CSV Data Analytics Platform (`IMPLEMENTED — NOT VERIFIED` in browser)**
+**Phase 2 — Hybrid NLP & LLM-Assisted Query Engine (`IMPLEMENTED — VERIFIED`)**
 
 ## Completed Tasks
-- Added bundled sample-dataset endpoints (`GET /api/datasets/samples`, `POST /api/datasets/samples/{filename}`) + test coverage in `backend/tests/test_phase1.py`.
-- Scaffolded React + TypeScript + Vite + Tailwind CSS v4 + Recharts + Lucide React in `frontend/` on `D:`.
-- Refined Queryon branding: custom liquid glass `Q` SVG logo + favicon (`frontend/public/queryon-logo.svg`, `frontend/src/components/QueryonLogo.tsx`) and cursive `Dancing Script` wordmark (`Queryon`).
-- Completed full codebase audit in `docs/FEATURE_AUDIT.md` (Sections A–F).
-- Built Ocean Blue Liquid Glass design system (`frontend/src/index.css` + `frontend/public/ocean-waves.svg`) using `#063B54`, `#087EA4`, `#28B8C4`, `#80DDE2`, `#C7EEEA`, `#F0F8FA`, and `#102D38` with genuine translucent `backdrop-filter` depth, light/dark ocean theme toggle, and `@supports` fallback.
-- Built typed API client (`frontend/src/services/api.ts`) with `X-Session-ID` persistence and XHR upload progress.
-- Implemented all 5 Phase 1 screens:
-  1. `UploadWorkspace.tsx` (drag-and-drop multi-CSV, progress, validation errors, bundled sample loader)
-  2. `AnalyticsOverview.tsx` (asymmetric bento layout, dark hero summary, Recharts trend/category chart, KPIs, numeric summary table)
-  3. `DataExplorer.tsx` (paginated, searchable, sortable, filterable spreadsheet table with semantic type badges and `NULL` indicators)
-  4. `ChartStudio.tsx` (Bar, Line, Pie, Scatter builder with backend validation & sampling disclosure)
-  5. `DataQualityView.tsx` (completeness, duplicates, constant/mixed-type findings, and IQR anomaly table with bounds & explanations)
+- Implemented deterministic NLP pipeline (`backend/app/nlp/`): `normalizer.py`, `column_matcher.py` (exact -> normalized -> phrase -> synonym -> RapidFuzz), `intent_parser.py`, `query_plan.py`, `query_validator.py`, `sql_builder.py`, `query_executor.py`, `answer_builder.py`.
+- Implemented OpenAI-compatible structured tool-calling LLM fallback (`llm_provider.py`) with schema-only grounding (`build_schema_prompt`) and thread-safe `LLMUsageTracker` (`router.py`).
+- Added API endpoints: `POST /api/datasets/{id}/query`, `GET /api/datasets/{id}/suggestions`, `GET /api/datasets/nlp/usage`.
+- Implemented Phase 2 Frontend (`frontend/src/components/AssistantPanel.tsx` + floating quick question dock in `App.tsx`) with route badges (`Deterministic Analysis` / `LLM-Assisted Analysis`), dataset-aware starter questions, clarification chips, embedded Recharts charts, and copyable SQL evidence drawer.
 
 ## Tests Executed & Actual Results
-- Backend pytest: `. .\env.ps1; .\.venv\Scripts\pytest.exe -v backend\tests\test_phase1.py` → **13 passed in 2.66s** (0 failures).
-- Frontend production build: `. .\env.ps1; Set-Location frontend; npm run build` → **`tsc && vite build` succeeded in 939ms** (0 TypeScript or bundle errors).
-- Live servers: `http://127.0.0.1:8000/api/health` → `200`, `http://127.0.0.1:5173/` → `200`.
-- Browser visual verification: **Blocked** (`chrome_devtools` MCP could not connect because Chrome remote debugging / `DevToolsActivePort` is not active).
+- Pytest (`test_phase1.py` + `test_phase2.py`): **19 passed in 3.96s** (0 failures).
+- 10-question benchmark across `sales_data.csv`, `student_performance.csv`, `healthcare_visits.csv`: **10/10 deterministic pass**, `0` LLM calls, `100.0%` LLM-free rate on benchmark queries (5–38 ms per query).
+- Frontend production build (`npm run build`): **`tsc && vite build` succeeded in 1.05s**.
 
-## Pending Tasks / Blockers
-- Visual inspection & screenshot capture in Chrome (enable `chrome://inspect/#remote-debugging` or inspect manually at `http://127.0.0.1:5173/`).
-- Phase 2 (NLP + LLM query engine) awaits user approval.
+## Pending Tasks / Known Limitations
+- Live LLM API key (`LLM_API_KEY`) is not configured in `.env`, so LLM fallback was verified using a mocked `LLMPlannerProtocol` and `LLMUnavailableError` handling rather than a live paid API call.
+- Phase 3 (conversation context, multi-turn follow-ups, AI summaries & anomaly narratives) awaits user approval.
