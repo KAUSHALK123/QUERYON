@@ -19,7 +19,7 @@ export function GlassPanel({
         : 'glass-panel';
 
   return (
-    <div className={`${baseClass} rounded-2xl transition-colors duration-200 ${className}`}>
+    <div className={`${baseClass} rounded-[22px] transition-colors duration-200 ${className}`}>
       {children}
     </div>
   );

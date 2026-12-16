@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="oceanBase" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#052E42" />
+      <stop offset="38%" stop-color="#063B54" />
+      <stop offset="72%" stop-color="#087EA4" />
+      <stop offset="100%" stop-color="#28B8C4" />
+    </linearGradient>
+
+    <radialGradient id="aquaGlow" cx="76%" cy="22%" r="55%">
+      <stop offset="0%" stop-color="#C7EEEA" stop-opacity="0.72" />
+      <stop offset="35%" stop-color="#80DDE2" stop-opacity="0.48" />
+      <stop offset="70%" stop-color="#28B8C4" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#063B54" stop-opacity="0" />
+    </radialGradient>
+
+    <radialGradient id="deepGlow" cx="18%" cy="82%" r="58%">
+      <stop offset="0%" stop-color="#042434" stop-opacity="0.88" />
+      <stop offset="55%" stop-color="#063B54" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#087EA4" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="wave1" x1="0%" y1="0%" x2="100%" y2="60%">
+      <stop offset="0%" stop-color="#087EA4" stop-opacity="0.78" />
+      <stop offset="50%" stop-color="#28B8C4" stop-opacity="0.62" />
+      <stop offset="100%" stop-color="#80DDE2" stop-opacity="0.52" />
+    </linearGradient>
+
+    <linearGradient id="wave2" x1="15%" y1="100%" x2="90%" y2="0%">
+      <stop offset="0%" stop-color="#063B54" stop-opacity="0.88" />
+      <stop offset="52%" stop-color="#087EA4" stop-opacity="0.72" />
+      <stop offset="100%" stop-color="#C7EEEA" stop-opacity="0.55" />
+    </linearGradient>
+
+    <linearGradient id="wave3" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#80DDE2" stop-opacity="0.42" />
+      <stop offset="48%" stop-color="#F0F8FA" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#28B8C4" stop-opacity="0.35" />
+    </linearGradient>
+
+    <linearGradient id="crestHighlight" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F0F8FA" stop-opacity="0" />
+      <stop offset="35%" stop-color="#F0F8FA" stop-opacity="0.65" />
+      <stop offset="65%" stop-color="#C7EEEA" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#80DDE2" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+
+  <!-- Base deep-to-turquoise ocean -->
+  <rect width="1920" height="1080" fill="url(#oceanBase)" />
+  <rect width="1920" height="1080" fill="url(#aquaGlow)" />
+  <rect width="1920" height="1080" fill="url(#deepGlow)" />
+
+  <!-- Upper flowing liquid wave -->
+  <path
+    d="M-120,340 C260,120 620,460 1040,260 C1420,80 1680,320 2040,180 L2040,1140 L-120,1140 Z"
+    fill="url(#wave1)"
+  />
+
+  <!-- Translucent refraction ribbon -->
+  <path
+    d="M-80,520 C340,310 720,620 1160,390 C1520,200 1760,440 2040,300 L2040,460 C1720,590 1440,360 1090,540 C660,760 290,460 -80,660 Z"
+    fill="url(#wave3)"
+  />
+
+  <!-- Mid-depth sweeping wave -->
+  <path
+    d="M-100,680 C280,460 660,780 1120,560 C1480,390 1740,620 2040,480 L2040,1140 L-100,1140 Z"
+    fill="url(#wave2)"
+  />
+
+  <!-- Specular liquid crests -->
+  <path
+    d="M-120,340 C260,120 620,460 1040,260 C1420,80 1680,320 2040,180"
+    fill="none"
+    stroke="url(#crestHighlight)"
+    stroke-width="4"
+  />
+  <path
+    d="M-100,680 C280,460 660,780 1120,560 C1480,390 1740,620 2040,480"
+    fill="none"
+    stroke="url(#crestHighlight)"
+    stroke-width="3.5"
+  />
+
+  <!-- Deep foreground wave fold -->
+  <path
+    d="M-100,900 C320,740 740,980 1200,820 C1560,695 1800,840 2040,760 L2040,1140 L-100,1140 Z"
+    fill="#052C3F"
+    fill-opacity="0.78"
+  />
+</svg>

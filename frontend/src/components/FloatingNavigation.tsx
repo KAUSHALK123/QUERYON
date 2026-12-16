@@ -36,7 +36,7 @@ export function FloatingNavigation({
   onToggleTheme,
 }: FloatingNavigationProps) {
   return (
-    <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-6 border-b border-[var(--glass-border-subtle)]">
+    <header className="glass-nav flex flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-6">
       <div className="flex items-center gap-3 min-w-0">
         <button
           type="button"
@@ -63,7 +63,7 @@ export function FloatingNavigation({
 
       <nav
         aria-label="Primary workspace navigation"
-        className="flex items-center gap-1 rounded-xl p-1 bg-[var(--text-primary)]/5 overflow-x-auto max-w-full"
+        className="flex items-center gap-1 rounded-xl p-1 bg-white/25 dark:bg-black/20 border border-[var(--glass-border)] overflow-x-auto max-w-full"
       >
         <button
           type="button"

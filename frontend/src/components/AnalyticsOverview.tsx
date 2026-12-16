@@ -138,10 +138,10 @@ export function AnalyticsOverview({
                     <YAxis tick={{ fontSize: 11, fill: '#6C7370' }} />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: 'rgba(20, 24, 23, 0.92)',
-                        border: 'none',
-                        borderRadius: '10px',
-                        color: '#F4F2ED',
+                        backgroundColor: 'rgba(6, 59, 84, 0.94)',
+                        border: '1px solid rgba(199, 238, 234, 0.25)',
+                        borderRadius: '12px',
+                        color: '#F0F8FA',
                         fontSize: '12px',
                       }}
                     />
@@ -149,9 +149,9 @@ export function AnalyticsOverview({
                       type="monotone"
                       dataKey="value"
                       name={primaryTrend.metric_column}
-                      stroke="#397A72"
+                      stroke="#087EA4"
                       strokeWidth={2.5}
-                      dot={{ r: 3.5, fill: '#397A72' }}
+                      dot={{ r: 3.5, fill: '#087EA4' }}
                       activeDot={{ r: 5 }}
                     />
                   </LineChart>
@@ -185,14 +185,14 @@ export function AnalyticsOverview({
                     <YAxis tick={{ fontSize: 11, fill: '#6C7370' }} />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: 'rgba(20, 24, 23, 0.92)',
-                        border: 'none',
-                        borderRadius: '10px',
-                        color: '#F4F2ED',
+                        backgroundColor: 'rgba(6, 59, 84, 0.94)',
+                        border: '1px solid rgba(199, 238, 234, 0.25)',
+                        borderRadius: '12px',
+                        color: '#F0F8FA',
                         fontSize: '12px',
                       }}
                     />
-                    <Bar dataKey="count" name="Rows" fill="#397A72" radius={[6, 6, 0, 0]} />
+                    <Bar dataKey="count" name="Rows" fill="#087EA4" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>

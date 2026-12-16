@@ -200,7 +200,7 @@ export function DataExplorer({ profile }: DataExplorerProps) {
         <GlassPanel variant="solid" className="overflow-hidden">
           <div className="overflow-x-auto max-h-[540px]">
             <table className="w-full border-collapse text-left text-xs">
-              <thead className="sticky top-0 z-10 bg-[var(--ivory)] dark:bg-[#1E2322] border-b border-[var(--glass-border-subtle)]">
+              <thead className="sticky top-0 z-10 bg-[var(--pearl)]/88 dark:bg-[#063B54]/92 backdrop-blur-md border-b border-[var(--glass-border-subtle)]">
                 <tr>
                   <th className="py-2.5 px-3 font-semibold text-[var(--text-muted)] w-12 tabular-nums">
                     #

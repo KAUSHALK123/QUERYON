@@ -11,4 +11,4 @@
 
 ## Tech & Styling
 - **Framework:** React + TypeScript + Vite + Tailwind CSS v4 + Recharts + Lucide React
-- **Design System:** Liquid Glass warm-neutral palette (`#F4F2ED`, `#E4E7E5`, `#242827`, `#141817`, `#397A72`, `#91A899`, `#D99A42`, `#CC7264`) with light & dark modes.
+- **Design System:** Ocean Blue Liquid Glass (`#063B54` deep ocean, `#087EA4` ocean blue, `#28B8C4` turquoise, `#80DDE2` aqua, `#C7EEEA` seafoam, `#F0F8FA` pearl white, `#102D38` dark text) over a fixed `ocean-waves.svg` wallpaper with multi-depth translucent `backdrop-filter: blur(...) saturate(...)` panels and light/dark ocean modes.

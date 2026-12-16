@@ -220,7 +220,7 @@ export function UploadWorkspace({
 
       {/* Bundled Sample Datasets */}
       {samples.length > 0 && (
-        <GlassPanel variant="solid" className="p-5">
+        <GlassPanel variant="glass" className="p-5">
           <div className="flex items-center justify-between gap-2 mb-3">
             <div>
               <h3 className="text-sm font-bold text-[var(--text-primary)]">
