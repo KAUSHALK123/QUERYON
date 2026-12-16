@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" fill="none">
+  <defs>
+    <linearGradient id="qBody" x1="18" y1="14" x2="104" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#80DDE2" />
+      <stop offset="42%" stop-color="#28B8C4" />
+      <stop offset="78%" stop-color="#087EA4" />
+      <stop offset="100%" stop-color="#063B54" />
+    </linearGradient>
+    <linearGradient id="qGlassHighlight" x1="28" y1="16" x2="88" y2="72" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F0F8FA" stop-opacity="0.92" />
+      <stop offset="55%" stop-color="#C7EEEA" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#80DDE2" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="qTail" x1="58" y1="62" x2="100" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#80DDE2" />
+      <stop offset="55%" stop-color="#087EA4" />
+      <stop offset="100%" stop-color="#063B54" />
+    </linearGradient>
+    <filter id="softShadow" x="-10%" y="-10%" width="125%" height="125%">
+      <feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#063B54" flood-opacity="0.28" />
+    </filter>
+  </defs>
+
+  <g filter="url(#softShadow)">
+    <!-- Main liquid glass Q ring -->
+    <path
+      d="M58 18C35.9086 18 18 35.9086 18 58C18 80.0914 35.9086 98 58 98C80.0914 98 98 80.0914 98 58C98 35.9086 80.0914 18 58 18ZM58 37C69.598 37 79 46.402 79 58C79 69.598 69.598 79 58 79C46.402 79 37 69.598 37 58C37 46.402 46.402 37 58 37Z"
+      fill="url(#qBody)"
+    />
+
+    <!-- Inner specular rim highlight -->
+    <path
+      d="M27 54C27 36.8792 40.8792 23 58 23C69.2 23 79.05 28.95 84.5 37.8"
+      stroke="url(#qGlassHighlight)"
+      stroke-width="4.5"
+      stroke-linecap="round"
+    />
+
+    <!-- Liquid glass droplet accents inspired by reference -->
+    <ellipse
+      cx="33"
+      cy="28"
+      rx="9"
+      ry="5.5"
+      transform="rotate(-35 33 28)"
+      fill="#C7EEEA"
+      fill-opacity="0.62"
+      stroke="#F0F8FA"
+      stroke-opacity="0.7"
+      stroke-width="1.2"
+    />
+    <ellipse
+      cx="79"
+      cy="26"
+      rx="10"
+      ry="5.5"
+      transform="rotate(32 79 26)"
+      fill="#C7EEEA"
+      fill-opacity="0.58"
+      stroke="#F0F8FA"
+      stroke-opacity="0.7"
+      stroke-width="1.2"
+    />
+    <ellipse
+      cx="28"
+      cy="84"
+      rx="8.5"
+      ry="5"
+      transform="rotate(42 28 84)"
+      fill="#80DDE2"
+      fill-opacity="0.5"
+      stroke="#F0F8FA"
+      stroke-opacity="0.6"
+      stroke-width="1.1"
+    />
+
+    <!-- Distinctive diagonal rounded Q tail -->
+    <rect
+      x="66"
+      y="56"
+      width="17"
+      height="48"
+      rx="8.5"
+      transform="rotate(-42 66 56)"
+      fill="url(#qTail)"
+      stroke="#F0F8FA"
+      stroke-opacity="0.45"
+      stroke-width="1.5"
+    />
+    <line
+      x1="70"
+      y1="62"
+      x2="86"
+      y2="80"
+      stroke="#F0F8FA"
+      stroke-opacity="0.65"
+      stroke-width="2.4"
+      stroke-linecap="round"
+    />
+  </g>
+</svg>

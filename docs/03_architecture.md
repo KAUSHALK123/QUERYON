@@ -34,8 +34,10 @@ DIGI-BACK-assignment/
 │   │   └── services/       # csv_validator, profiler, analytics, charts, data_quality, anomaly
 │   ├── tests/              # Pytest unit & API tests
 │   └── requirements.txt
-├── frontend/               # React + TypeScript + Tailwind (after UI design approval)
-├── docs/                   # Phase tracking, architecture, progress, learning notes
+├── frontend/               # React + TypeScript + Tailwind + Recharts (Ocean Liquid Glass UI)
+│   ├── public/             # ocean-waves.svg wallpaper & queryon-logo.svg favicon
+│   └── src/                # App.tsx, components/, services/api.ts, types/api.ts
+├── docs/                   # Phase tracking, architecture, FEATURE_AUDIT.md, progress, learning notes
 ├── prd/                    # Original PRD documents
 ├── env.ps1                 # D: drive environment isolation script
 └── README.md

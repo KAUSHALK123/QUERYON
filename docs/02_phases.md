@@ -26,6 +26,7 @@
 - [x] (`TESTED`) Write & run pytest suite verifying all 3 sample datasets and edge cases (13/13 passed)
 - [x] (`TESTED`) Confirm charting library (`Recharts`) and inspect user UI reference images
 - [x] (`TESTED` build) Scaffold React + TypeScript + Tailwind + Recharts + Lucide frontend and implement all 5 Liquid Glass screens (`UploadWorkspace`, `AnalyticsOverview`, `DataExplorer`, `ChartStudio`, `DataQualityView`)
+- [x] (`TESTED` build) Refine Queryon branding (`queryon-logo.svg` liquid glass Q logo & favicon, `Dancing Script` cursive wordmark) and complete `docs/FEATURE_AUDIT.md`
 - [ ] (`BLOCKED` — Chrome remote debugging unavailable) Verify end-to-end frontend + backend integration visually in browser and capture screenshots
 
 ### Phase 1 Acceptance Criteria

@@ -6,6 +6,8 @@
 ## Completed Tasks
 - Added bundled sample-dataset endpoints (`GET /api/datasets/samples`, `POST /api/datasets/samples/{filename}`) + test coverage in `backend/tests/test_phase1.py`.
 - Scaffolded React + TypeScript + Vite + Tailwind CSS v4 + Recharts + Lucide React in `frontend/` on `D:`.
+- Refined Queryon branding: custom liquid glass `Q` SVG logo + favicon (`frontend/public/queryon-logo.svg`, `frontend/src/components/QueryonLogo.tsx`) and cursive `Dancing Script` wordmark (`Queryon`).
+- Completed full codebase audit in `docs/FEATURE_AUDIT.md` (Sections A–F).
 - Built Ocean Blue Liquid Glass design system (`frontend/src/index.css` + `frontend/public/ocean-waves.svg`) using `#063B54`, `#087EA4`, `#28B8C4`, `#80DDE2`, `#C7EEEA`, `#F0F8FA`, and `#102D38` with genuine translucent `backdrop-filter` depth, light/dark ocean theme toggle, and `@supports` fallback.
 - Built typed API client (`frontend/src/services/api.ts`) with `X-Session-ID` persistence and XHR upload progress.
 - Implemented all 5 Phase 1 screens:

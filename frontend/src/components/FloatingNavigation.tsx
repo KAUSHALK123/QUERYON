@@ -8,6 +8,7 @@ import {
   Table2,
   Upload,
 } from 'lucide-react';
+import { QueryonLogo } from './QueryonLogo';
 
 export type WorkspaceTab = 'upload' | 'overview' | 'explorer' | 'charts' | 'quality';
 
@@ -41,14 +42,10 @@ export function FloatingNavigation({
         <button
           type="button"
           onClick={() => onSelectTab(hasDataset ? 'overview' : 'upload')}
-          className="flex items-center gap-2.5 text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--teal)] rounded-lg"
+          className="flex items-center gap-2 text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--teal)] rounded-lg pr-1"
         >
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--charcoal)] text-[var(--ivory)] text-sm font-extrabold tracking-tight">
-            Q
-          </span>
-          <span className="text-base font-extrabold tracking-[0.06em] text-[var(--text-primary)]">
-            QUERYON
-          </span>
+          <QueryonLogo className="w-9 h-9" />
+          <span className="queryon-wordmark">Queryon</span>
         </button>
 
         {activeDatasetName && (
