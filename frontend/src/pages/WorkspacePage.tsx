@@ -115,9 +115,10 @@ export function WorkspacePage() {
   const [selectedColumns, setSelectedColumns] = useState<string[]>([]);
   const [chartContext, setChartContext] = useState<ChartContext | null>(null);
   const [queuedQuestion, setQueuedQuestion] = useState<string | null>(null);
-  const [, setChatTurns] = useState<ChatTurn[]>([]);
+  const [chatTurns, setChatTurns] = useState<ChatTurn[]>([]);
+  const [externalRightTurn, setExternalRightTurn] = useState<ChatTurn | null>(null);
   const [latestResponse, setLatestResponse] = useState<QueryResponse | null>(null);
-  const [latestWorkflowRun, setLatestWorkflowRun] = useState<WorkflowRunResult | null>(null);
+  const [, setLatestWorkflowRun] = useState<WorkflowRunResult | null>(null);
 
   const [loadingInitial, setLoadingInitial] = useState(true);
   const [loadingAnalytics, setLoadingAnalytics] = useState(false);
@@ -747,6 +748,7 @@ export function WorkspacePage() {
                   setChatTurns(t);
                   void refreshChats();
                 }}
+                externalTurn={externalRightTurn}
                 onLatestResponse={setLatestResponse}
                 onLatestWorkflowRun={setLatestWorkflowRun}
               />
@@ -841,9 +843,18 @@ export function WorkspacePage() {
           <RightContextPanel
             dataset={activeProfile}
             quality={quality}
+            turns={chatTurns}
             latestResponse={latestResponse}
-            latestWorkflowRun={latestWorkflowRun}
+            selectedRowIds={selectedRowIds}
+            selectedColumns={selectedColumns}
+            chartContext={chartContext}
             canGrantAccess={Boolean(canWrite && user?.auth_mode === 'jwt')}
+            onTurnAdded={(turn) => {
+              setExternalRightTurn(turn);
+              setChatTurns((prev) => [...prev, turn]);
+              void refreshChats();
+            }}
+            onLatestResponse={setLatestResponse}
             onCollapse={() => setRightOpen(false)}
           />
         )}

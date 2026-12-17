@@ -83,6 +83,7 @@ interface CentralChatWorkspaceProps {
   onOpenChartInStudio: (chart: ChartResponse) => void;
   onPinChart: (title: string, chart: ChartResponse) => void;
   onTurnsChange: (turns: ChatTurn[]) => void;
+  externalTurn?: ChatTurn | null;
   onLatestResponse: (resp: QueryResponse | null) => void;
   onLatestWorkflowRun: (run: WorkflowRunResult | null) => void;
 }
@@ -180,6 +181,7 @@ export function CentralChatWorkspace({
   onOpenChartInStudio,
   onPinChart,
   onTurnsChange,
+  externalTurn,
   onLatestResponse,
   onLatestWorkflowRun,
 }: CentralChatWorkspaceProps) {
@@ -251,6 +253,17 @@ export function CentralChatWorkspace({
       active = false;
     };
   }, [dataset?.dataset_id]);
+
+  useEffect(() => {
+    if (externalTurn) {
+      setTurns((prev) => {
+        if (prev.some((t) => t.id === externalTurn.id)) return prev;
+        const updated = [...prev, externalTurn];
+        onTurnsChange(updated);
+        return updated;
+      });
+    }
+  }, [externalTurn?.id]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
