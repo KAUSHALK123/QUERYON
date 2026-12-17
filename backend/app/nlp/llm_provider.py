@@ -7,6 +7,7 @@ from typing import Any, Optional, Protocol
 
 from openai import OpenAI
 
+import app.config  # noqa: F401 - ensures local .env is loaded
 from app.models import DatasetProfile
 from app.nlp.query_plan import QueryPlan
 
@@ -129,8 +130,16 @@ class OpenAILLMPlanner:
         self.api_key = (api_key if api_key is not None else os.getenv("LLM_API_KEY", "")).strip()
         self.model = (model or os.getenv("LLM_MODEL", "gpt-4o-mini")).strip()
         self.base_url = (base_url if base_url is not None else os.getenv("LLM_BASE_URL", "")).strip() or None
+        # Auto-configure Groq OpenAI-compatible defaults when given a gsk_ key
+        if self.api_key.startswith("gsk_"):
+            if not self.base_url:
+                self.base_url = "https://api.groq.com/openai/v1"
+            if self.model == "gpt-4o-mini":
+                self.model = "openai/gpt-oss-120b"
         self.timeout = float(timeout or os.getenv("LLM_TIMEOUT_SECONDS", "15"))
-        self.max_tokens = int(max_tokens or os.getenv("LLM_MAX_TOKENS", "350"))
+        self.max_tokens = int(max_tokens or os.getenv("LLM_MAX_TOKENS", "800"))
+        if self.api_key.startswith("gsk_") or "gpt-oss" in self.model:
+            self.max_tokens = max(self.max_tokens, 2000)
 
     def plan_query(
         self,
@@ -159,7 +168,7 @@ class OpenAILLMPlanner:
                     {"role": "user", "content": question},
                 ],
                 tools=[_SUBMIT_PLAN_TOOL],  # type: ignore[list-item]
-                tool_choice={"type": "function", "function": {"name": "submit_query_plan"}},
+                tool_choice="auto",
                 max_tokens=self.max_tokens,
                 temperature=0,
             )
@@ -168,11 +177,32 @@ class OpenAILLMPlanner:
 
         choice = resp.choices[0] if resp.choices else None
         tool_calls = choice.message.tool_calls if choice and choice.message else None
-        if not tool_calls:
+        raw_args: Optional[dict[str, Any]] = None
+        if tool_calls:
+            try:
+                raw_args = json.loads(tool_calls[0].function.arguments)
+            except Exception as exc:
+                raise LLMUnavailableError(f"Malformed LLM query plan: {exc}") from exc
+        elif choice and choice.message and choice.message.content:
+            text = choice.message.content.strip()
+            if text.startswith("{") and text.endswith("}"):
+                try:
+                    raw_args = json.loads(text)
+                except Exception:
+                    raw_args = None
+            elif text:
+                raw_args = {
+                    "analysis_type": "clarification",
+                    "clarification_message": text[:400],
+                }
+
+        if raw_args is None:
             raise LLMUnavailableError("LLM provider did not return a structured query plan.")
 
         try:
-            raw_args = json.loads(tool_calls[0].function.arguments)
+            for list_key in ("group_by", "filters", "clarification_options", "correlation_columns"):
+                if raw_args.get(list_key) is None:
+                    raw_args.pop(list_key, None)
             plan = QueryPlan.model_validate(raw_args)
         except Exception as exc:
             raise LLMUnavailableError(f"Malformed LLM query plan: {exc}") from exc
