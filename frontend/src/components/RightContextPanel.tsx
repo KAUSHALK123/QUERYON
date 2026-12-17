@@ -1,16 +1,16 @@
 import { useState } from 'react';
-import { Check, Code2, FileSpreadsheet, ListTree, PanelRightClose, Share2 } from 'lucide-react';
+import { Activity, Check, Code2, FileSpreadsheet, PanelRightClose, Share2, ShieldCheck } from 'lucide-react';
 import { grantDatasetAccess } from '../services/api';
-import type { DataQualityResponse, DatasetProfile, QueryResponse } from '../types/api';
-import type { ChatTurn } from './CentralChatWorkspace';
+import type { DataQualityResponse, DatasetProfile, QueryResponse, WorkflowRunResult } from '../types/api';
+import { CodeInspector } from './CodeInspector';
 
-type RightTab = 'outline' | 'files' | 'evidence';
+type RightTab = 'files' | 'evidence' | 'code' | 'execution';
 
 interface RightContextPanelProps {
   dataset: DatasetProfile | null;
   quality: DataQualityResponse | null;
-  turns: ChatTurn[];
   latestResponse: QueryResponse | null;
+  latestWorkflowRun: WorkflowRunResult | null;
   canGrantAccess: boolean;
   onCollapse: () => void;
 }
@@ -18,12 +18,12 @@ interface RightContextPanelProps {
 export function RightContextPanel({
   dataset,
   quality,
-  turns,
   latestResponse,
+  latestWorkflowRun,
   canGrantAccess,
   onCollapse,
 }: RightContextPanelProps) {
-  const [tab, setTab] = useState<RightTab>('outline');
+  const [tab, setTab] = useState<RightTab>('files');
   const [shareEmail, setShareEmail] = useState('');
   const [shareStatus, setShareStatus] = useState<string | null>(null);
 
@@ -39,28 +39,31 @@ export function RightContextPanel({
     }
   };
 
+  const tabs: { id: RightTab; label: string; icon: typeof FileSpreadsheet }[] = [
+    { id: 'files', label: 'Files', icon: FileSpreadsheet },
+    { id: 'evidence', label: 'Evidence', icon: ShieldCheck },
+    { id: 'code', label: 'Code', icon: Code2 },
+    { id: 'execution', label: 'Runs', icon: Activity },
+  ];
+
   return (
-    <aside className="w-[300px] xl:w-[320px] shrink-0 border-l border-[var(--border-subtle)] bg-[var(--card-bg)] flex flex-col h-full">
-      <div className="px-4 py-3 border-b border-[var(--border-subtle)] flex items-center justify-between">
-        <div className="flex items-center gap-1 rounded-xl bg-[var(--card-subtle)] p-1 text-xs font-semibold">
-          {[
-            { id: 'outline' as RightTab, label: 'Outline', icon: ListTree },
-            { id: 'files' as RightTab, label: 'Files', icon: FileSpreadsheet },
-            { id: 'evidence' as RightTab, label: 'Evidence', icon: Code2 },
-          ].map((t) => {
+    <aside className="w-[310px] xl:w-[335px] shrink-0 border-l border-[var(--border-subtle)] bg-[var(--card-bg)] flex flex-col h-full">
+      <div className="px-3 py-2.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-1">
+        <div className="flex items-center gap-0.5 rounded-xl bg-[var(--card-subtle)] p-1 text-[11px] font-semibold">
+          {tabs.map((t) => {
             const Icon = t.icon;
             return (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => setTab(t.id)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg transition ${
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg transition ${
                   tab === t.id
                     ? 'bg-[#202020] text-[#D2F45C]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <Icon className="w-3.5 h-3.5" />
+                <Icon className="w-3 h-3" />
                 {t.label}
               </button>
             );
@@ -69,7 +72,7 @@ export function RightContextPanel({
         <button
           type="button"
           onClick={onCollapse}
-          title="Collapse context panel"
+          title="Collapse panel"
           className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--card-subtle)]"
         >
           <PanelRightClose className="w-4 h-4" />
@@ -77,38 +80,6 @@ export function RightContextPanel({
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 text-xs space-y-4">
-        {tab === 'outline' && (
-          <>
-            <div className="font-bold uppercase tracking-wider text-[11px] text-[var(--text-muted)]">
-              Conversation Outline
-            </div>
-            {turns.length === 0 ? (
-              <p className="text-[var(--text-secondary)]">
-                Questions and generated charts will appear here as you explore the dataset.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {turns.map((t, idx) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => document.getElementById(t.id)?.scrollIntoView({ behavior: 'smooth' })}
-                    className="w-full text-left rounded-xl border border-[var(--border-subtle)] bg-[var(--card-subtle)] p-2.5 hover:border-[#258B87] transition"
-                  >
-                    <div className="font-semibold text-[var(--text-primary)] line-clamp-2">
-                      {idx + 1}. {t.question}
-                    </div>
-                    <div className="mt-1 flex items-center gap-2 text-[10px] text-[var(--text-muted)]">
-                      <span>{t.response.route}</span>
-                      {t.response.chart && <span>· {t.response.chart.chart_type} chart</span>}
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
-          </>
-        )}
-
         {tab === 'files' && (
           <>
             {!dataset ? (
@@ -190,29 +161,69 @@ export function RightContextPanel({
           <>
             {!latestResponse ? (
               <p className="text-[var(--text-secondary)]">
-                Run an analytical question to inspect its SQL, filters, scope, and LLM usage.
+                Ask a question to inspect analytical evidence, route, scope, and LLM usage.
               </p>
             ) : (
               <div className="space-y-3">
                 <div className="rounded-xl bg-[var(--card-subtle)] border border-[var(--border-subtle)] p-3 space-y-1.5">
                   <div><strong>Route:</strong> {latestResponse.route}</div>
+                  <div><strong>Engine:</strong> {latestResponse.engine_used || 'duckdb'}</div>
                   <div><strong>Method:</strong> {latestResponse.analytical_method}</div>
-                  <div><strong>LLM Called:</strong> {latestResponse.llm_called ? `Yes (${latestResponse.tokens_used} tokens)` : 'No (0 tokens)'}</div>
+                  <div><strong>Scope:</strong> {latestResponse.scope || 'entire'}</div>
+                  <div>
+                    <strong>LLM:</strong>{' '}
+                    {latestResponse.llm_called ? `Yes (${latestResponse.tokens_used} tokens)` : 'No (0 tokens)'}
+                  </div>
                   <div><strong>Latency:</strong> {latestResponse.execution_ms} ms</div>
                 </div>
-                {latestResponse.sql && (
-                  <div>
-                    <div className="font-bold uppercase tracking-wider text-[11px] text-[var(--text-muted)] mb-1.5">
-                      Executed DuckDB SQL
+                {latestResponse.assumptions?.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="font-bold text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+                      Assumptions & Scope
                     </div>
-                    <pre className="rounded-xl bg-[#202020] text-[#D2F45C] p-3 overflow-x-auto text-[11px]">
-                      {latestResponse.sql}
-                      {latestResponse.sql_params?.length
-                        ? `\n-- params: ${JSON.stringify(latestResponse.sql_params)}`
-                        : ''}
-                    </pre>
+                    <ul className="list-disc pl-4 text-[var(--text-secondary)] space-y-1">
+                      {latestResponse.assumptions.map((a, i) => (
+                        <li key={i}>{a}</li>
+                      ))}
+                    </ul>
                   </div>
                 )}
+              </div>
+            )}
+          </>
+        )}
+
+        {tab === 'code' && (
+          <>
+            {!latestResponse ? (
+              <p className="text-[var(--text-secondary)]">
+                Run an analytical query to inspect its SQL, equivalent Python code, and Query Plan.
+              </p>
+            ) : (
+              <CodeInspector response={latestResponse} compact />
+            )}
+          </>
+        )}
+
+        {tab === 'execution' && (
+          <>
+            {!latestWorkflowRun ? (
+              <p className="text-[var(--text-secondary)]">
+                Run a workflow from the composer or Workflow Studio to inspect its execution trace.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                <div className="font-bold text-[var(--text-primary)]">{latestWorkflowRun.workflow_name}</div>
+                <div className="text-[var(--text-secondary)]">{latestWorkflowRun.summary}</div>
+                {latestWorkflowRun.trace.map((st) => (
+                  <div key={st.step_number} className="rounded-xl bg-[var(--card-subtle)] p-2.5 space-y-0.5">
+                    <div className="flex items-center justify-between font-semibold">
+                      <span>{st.step_number}. {st.tool_name}</span>
+                      <span className="text-[10px] uppercase text-[#258B87]">{st.status}</span>
+                    </div>
+                    <div className="text-[var(--text-secondary)]">{st.summary}</div>
+                  </div>
+                ))}
               </div>
             )}
           </>

@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import {
+  ArrowUp,
   BarChart3,
+  Bookmark,
   Check,
+  CheckCircle2,
   ChevronDown,
-  ChevronUp,
   Code2,
   Copy,
+  Database,
   Download,
   Loader2,
   Paperclip,
   Pin,
-  Send,
   Sparkles,
   Upload,
+  Workflow,
+  Wrench,
 } from 'lucide-react';
 import {
   Bar,
@@ -32,8 +36,11 @@ import {
 } from 'recharts';
 import {
   clearDatasetConversation,
+  downloadHtmlReport,
   getDatasetConversation,
+  listWorkflows,
   queryDataset,
+  runWorkflow,
 } from '../services/api';
 import type {
   AnalysisMode,
@@ -43,7 +50,11 @@ import type {
   DatasetProfile,
   QueryResponse,
   SampleDatasetInfo,
+  WorkflowDef,
+  WorkflowRunResult,
 } from '../types/api';
+import { CodeInspector } from './CodeInspector';
+import { SavedPromptsPanel } from './SavedPromptsPanel';
 
 const CHART_COLORS = ['#258B87', '#6574D8', '#52CBD8', '#B3A5ED', '#F27878', '#D2F45C', '#202020'];
 
@@ -51,7 +62,8 @@ export interface ChatTurn {
   id: string;
   question: string;
   mode: AnalysisMode;
-  response: QueryResponse;
+  response?: QueryResponse;
+  workflowRun?: WorkflowRunResult;
 }
 
 interface CentralChatWorkspaceProps {
@@ -67,10 +79,12 @@ interface CentralChatWorkspaceProps {
   onClearSelection: () => void;
   onOpenUpload: () => void;
   onLoadSample: (filename: string) => void;
+  onNavigateView: (view: 'charts' | 'explorer' | 'quality' | 'workflows') => void;
   onOpenChartInStudio: (chart: ChartResponse) => void;
   onPinChart: (title: string, chart: ChartResponse) => void;
   onTurnsChange: (turns: ChatTurn[]) => void;
   onLatestResponse: (resp: QueryResponse | null) => void;
+  onLatestWorkflowRun: (run: WorkflowRunResult | null) => void;
 }
 
 function neutralizeCsvCell(val: unknown): string {
@@ -96,7 +110,7 @@ function InlineChart({ chart }: { chart: ChartResponse }) {
   if (!data.length) return null;
 
   return (
-    <div className="mt-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--card-subtle)] p-4">
+    <div className="mt-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--card-bg)] p-4">
       <div className="flex items-center justify-between mb-3">
         <span className="text-xs font-bold text-[var(--text-primary)]">{chart.title}</span>
         <span className="text-[11px] font-medium text-[var(--text-secondary)]">
@@ -162,10 +176,12 @@ export function CentralChatWorkspace({
   onClearSelection,
   onOpenUpload,
   onLoadSample,
+  onNavigateView,
   onOpenChartInStudio,
   onPinChart,
   onTurnsChange,
   onLatestResponse,
+  onLatestWorkflowRun,
 }: CentralChatWorkspaceProps) {
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [input, setInput] = useState('');
@@ -174,8 +190,25 @@ export function CentralChatWorkspace({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [expandedEvidence, setExpandedEvidence] = useState<Record<string, boolean>>({});
+  const [openCodeIds, setOpenCodeIds] = useState<Record<string, boolean>>({});
+
+  // Compact composer popovers
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [workflowsOpen, setWorkflowsOpen] = useState(false);
+  const [promptsOpen, setPromptsOpen] = useState(false);
+  const [workflowList, setWorkflowList] = useState<{ prebuilt: WorkflowDef[]; custom: WorkflowDef[] }>({
+    prebuilt: [],
+    custom: [],
+  });
+
   const bottomRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    listWorkflows()
+      .then((res) => setWorkflowList({ prebuilt: res.prebuilt, custom: res.custom }))
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     if (!dataset) {
@@ -206,7 +239,7 @@ export function CentralChatWorkspace({
         }
         setTurns(rebuilt);
         onTurnsChange(rebuilt);
-        onLatestResponse(rebuilt.length ? rebuilt[rebuilt.length - 1].response : null);
+        onLatestResponse(rebuilt.length ? rebuilt[rebuilt.length - 1].response ?? null : null);
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : 'Unable to load conversation.');
@@ -223,6 +256,14 @@ export function CentralChatWorkspace({
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [turns.length, sending]);
 
+  // Auto-expand textarea cleanly
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 144)}px`;
+  }, [input]);
+
   const submitQuestion = async (questionText: string) => {
     if (!dataset || !questionText.trim() || sending) return;
     const cleanQ = questionText.trim();
@@ -237,7 +278,7 @@ export function CentralChatWorkspace({
         chart_context: chartContext,
       });
       const nextTurn: ChatTurn = {
-        id: `turn_${Date.now()}`,
+        id: `turn_${turns.length * 2}`,
         question: cleanQ,
         mode,
         response: resp,
@@ -251,6 +292,32 @@ export function CentralChatWorkspace({
       setInput('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Query failed.');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleRunWorkflowInline = async (wf: WorkflowDef) => {
+    if (!dataset || sending) return;
+    setWorkflowsOpen(false);
+    setSending(true);
+    setError(null);
+    try {
+      const runRes = await runWorkflow(wf.workflow_id, { dataset_id: dataset.dataset_id });
+      const nextTurn: ChatTurn = {
+        id: `turn_wf_${Date.now()}`,
+        question: `Run workflow: ${wf.name}`,
+        mode: 'local',
+        workflowRun: runRes,
+      };
+      setTurns((prev) => {
+        const updated = [...prev, nextTurn];
+        onTurnsChange(updated);
+        return updated;
+      });
+      onLatestWorkflowRun(runRes);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Workflow failed.');
     } finally {
       setSending(false);
     }
@@ -278,7 +345,6 @@ export function CentralChatWorkspace({
     onLatestResponse(null);
   };
 
-  // Empty welcome state when no dataset is loaded
   if (!dataset) {
     return (
       <div className="h-full flex flex-col items-center justify-center p-6 sm:p-10 text-center">
@@ -291,8 +357,8 @@ export function CentralChatWorkspace({
           </h2>
           <p className="mt-2 text-sm text-[var(--text-secondary)] leading-relaxed">
             {canWrite
-              ? 'Upload a CSV file or open a verified sample dataset to start asking natural-language questions, inspecting SQL, and building interactive charts.'
-              : 'Your Viewer account can explore datasets explicitly shared with you. Select a shared dataset from the left sidebar when available.'}
+              ? 'Upload a CSV file or open a verified sample dataset to start asking natural-language questions, inspecting SQL/Python, and running workflows.'
+              : 'Your Viewer account can explore datasets explicitly shared with you. Select a shared dataset from the left sidebar.'}
           </p>
 
           {canWrite && (
@@ -319,7 +385,7 @@ export function CentralChatWorkspace({
                     key={s.filename}
                     type="button"
                     onClick={() => onLoadSample(s.filename)}
-                    className="text-left rounded-xl border border-[var(--border-subtle)] bg-[var(--card-subtle)] p-3 hover:border-[var(--accent-teal)] transition"
+                    className="text-left rounded-xl border border-[var(--border-subtle)] bg-[var(--card-subtle)] p-3 hover:border-[#258B87] transition"
                   >
                     <div className="text-xs font-bold text-[var(--text-primary)] truncate">
                       {s.filename}
@@ -345,227 +411,251 @@ export function CentralChatWorkspace({
 
   return (
     <div className="h-full flex flex-col">
-      {/* Scrollable conversation history */}
-      <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6 space-y-6">
-        {loadingHistory ? (
-          <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            Restoring conversation for {dataset.filename}...
-          </div>
-        ) : turns.length === 0 ? (
-          <div className="max-w-2xl mx-auto rounded-[22px] bg-[var(--card-bg)] border border-[var(--border-subtle)] p-6">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-bold text-[var(--text-primary)]">
-                Analyzing {dataset.filename}
-              </h3>
-              <span className="text-xs text-[var(--text-secondary)] tabular-nums">
-                {dataset.row_count.toLocaleString()} rows × {dataset.column_count} cols
-              </span>
+      {/* Centered Scrollable Conversation Column (920px max) */}
+      <div className="flex-1 overflow-y-auto px-4 sm:px-8 pt-6 pb-8">
+        <div className="max-w-[920px] w-full mx-auto space-y-7">
+          {loadingHistory ? (
+            <div className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              Restoring conversation for {dataset.filename}...
             </div>
-            <p className="mt-2 text-sm text-[var(--text-secondary)] leading-relaxed">
-              {intelligence?.dataset_overview ||
-                'Ask any question in plain English. Deterministic SQL handles aggregations and filters; complex phrasing routes to the structured LLM planner.'}
-            </p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              {suggestions.map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  onClick={() => submitQuestion(q)}
-                  className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--card-subtle)] text-[var(--text-primary)] hover:border-[#258B87] transition"
-                >
-                  {q}
-                </button>
-              ))}
+          ) : turns.length === 0 ? (
+            <div className="rounded-[22px] bg-[var(--card-bg)] border border-[var(--border-subtle)] p-6">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-bold text-[var(--text-primary)]">
+                  Analyzing {dataset.filename}
+                </h3>
+                <span className="text-xs text-[var(--text-secondary)] tabular-nums">
+                  {dataset.row_count.toLocaleString()} rows × {dataset.column_count} cols
+                </span>
+              </div>
+              <p className="mt-2 text-sm text-[var(--text-secondary)] leading-relaxed">
+                {intelligence?.dataset_overview ||
+                  'Ask any question in plain English. Deterministic SQL handles aggregations and filters; complex phrasing routes to the structured LLM planner.'}
+              </p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                {suggestions.map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => submitQuestion(q)}
+                    className="text-xs font-medium px-3 py-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--card-subtle)] text-[var(--text-primary)] hover:border-[#258B87] transition"
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-        ) : (
-          <div className="max-w-3xl mx-auto space-y-6">
-            <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-              <span>{turns.length} analytical turn(s)</span>
-              {canWrite && (
-                <button
-                  type="button"
-                  onClick={handleClear}
-                  className="hover:text-red-500 transition"
-                >
-                  Clear conversation
-                </button>
-              )}
-            </div>
+          ) : (
+            <>
+              <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
+                <span>{turns.length} turn(s) · {dataset.filename}</span>
+                {canWrite && (
+                  <button type="button" onClick={handleClear} className="hover:text-red-500 transition">
+                    Clear conversation
+                  </button>
+                )}
+              </div>
 
-            {turns.map((turn) => {
-              const r = turn.response;
-              const isExpanded = Boolean(expandedEvidence[turn.id]);
-              return (
-                <div key={turn.id} id={turn.id} className="space-y-3">
-                  {/* User message */}
-                  <div className="flex justify-end">
-                    <div className="max-w-xl rounded-2xl bg-[#202020] text-[#F2F4F4] px-4 py-2.5 text-sm font-medium shadow-sm">
-                      {turn.question}
+              {turns.map((turn) => {
+                // Workflow run turn rendered inline
+                if (turn.workflowRun) {
+                  const wf = turn.workflowRun;
+                  return (
+                    <div key={turn.id} id={turn.id} className="space-y-3">
+                      <div className="flex justify-end">
+                        <div className="max-w-xl rounded-2xl bg-[#202020] text-[#F2F4F4] px-4 py-2.5 text-sm font-medium">
+                          {turn.question}
+                        </div>
+                      </div>
+                      <div className="rounded-[20px] bg-[var(--card-bg)] border border-[var(--border-subtle)] p-5 space-y-3">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-[#258B87] flex items-center gap-1.5">
+                            <Workflow className="w-4 h-4" />
+                            {wf.workflow_name} · {wf.status}
+                          </span>
+                          <span className="text-[11px] text-[var(--text-muted)] tabular-nums">
+                            {wf.duration_ms} ms · {wf.llm_calls} LLM calls
+                          </span>
+                        </div>
+                        <p className="text-sm text-[var(--text-primary)]">{wf.summary}</p>
+                        <div className="space-y-1.5 text-xs">
+                          {wf.trace.map((st) => (
+                            <div
+                              key={st.step_number}
+                              className="flex items-center justify-between rounded-xl bg-[var(--card-subtle)] px-3 py-2"
+                            >
+                              <span className="flex items-center gap-2">
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                                <strong>{st.tool_name}</strong>
+                                <span className="text-[var(--text-secondary)]">— {st.summary}</span>
+                              </span>
+                              <span className="text-[10px] text-[var(--text-muted)] tabular-nums">
+                                {st.duration_ms} ms
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                        {wf.charts?.map((c, idx) => (
+                          <InlineChart key={idx} chart={c} />
+                        ))}
+                      </div>
                     </div>
-                  </div>
+                  );
+                }
 
-                  {/* Assistant analytical card */}
-                  <div className="rounded-[20px] bg-[var(--card-bg)] border border-[var(--border-subtle)] p-5 shadow-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                      <div className="flex items-center gap-2">
+                const r = turn.response!;
+                const codeOpen = Boolean(openCodeIds[turn.id]);
+
+                return (
+                  <div key={turn.id} id={turn.id} className="space-y-3">
+                    {/* User bubble right-aligned inside centered column */}
+                    <div className="flex justify-end">
+                      <div className="max-w-xl rounded-2xl bg-[#202020] text-[#F2F4F4] px-4 py-2.5 text-sm font-medium">
+                        {turn.question}
+                      </div>
+                    </div>
+
+                    {/* Clean ChatGPT/Julius-style conversational assistant output */}
+                    <div className="space-y-3 pl-1">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
                         <span
-                          className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                          className={`font-bold px-2.5 py-0.5 rounded-full ${
                             r.route === 'llm'
                               ? 'bg-[#B3A5ED]/25 text-[#6574D8]'
                               : r.route === 'deterministic'
-                                ? 'bg-[#D2F45C]/35 text-[#202020]'
+                                ? 'bg-[#D2F45C]/45 text-[#202020]'
                                 : 'bg-amber-500/15 text-amber-600'
                           }`}
                         >
                           {r.route === 'llm'
-                            ? 'LLM-Assisted Plan'
+                            ? 'LLM-Assisted'
                             : r.route === 'deterministic'
-                              ? 'Deterministic SQL'
+                              ? 'Deterministic'
                               : 'Clarification'}
                         </span>
-                        <span className="text-[11px] text-[var(--text-muted)] tabular-nums">
-                          {r.execution_ms} ms
+                        <span className="text-[var(--text-muted)]">
+                          Engine: {r.engine_used || 'duckdb'} · {r.execution_ms} ms
                         </span>
                       </div>
-                      <span className="text-[11px] text-[var(--text-muted)]">
-                        {r.analytical_method}
-                      </span>
-                    </div>
 
-                    <p className="text-sm text-[var(--text-primary)] leading-relaxed whitespace-pre-wrap">
-                      {r.answer}
-                    </p>
+                      <p className="text-[15px] text-[var(--text-primary)] leading-relaxed whitespace-pre-wrap">
+                        {r.answer}
+                      </p>
 
-                    {/* Inline chart */}
-                    {r.chart && <InlineChart chart={r.chart} />}
-
-                    {/* Compact result table */}
-                    {r.rows && r.rows.length > 0 && r.columns && r.columns.length > 0 && (
-                      <div className="mt-3 overflow-x-auto rounded-xl border border-[var(--border-subtle)]">
-                        <table className="w-full text-xs text-left border-collapse">
-                          <thead className="bg-[var(--card-subtle)] text-[var(--text-secondary)]">
-                            <tr>
-                              {r.columns.map((col) => (
-                                <th key={col} className="px-3 py-2 font-semibold border-b border-[var(--border-subtle)]">
-                                  {col}
-                                </th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums">
-                            {r.rows.slice(0, 10).map((row, idx) => (
-                              <tr key={idx}>
-                                {r.columns.map((col) => (
-                                  <td key={col} className="px-3 py-1.5 text-[var(--text-primary)]">
-                                    {String(row[col] ?? '—')}
-                                  </td>
-                                ))}
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-
-                    {/* Contextual actions */}
-                    <div className="mt-3.5 pt-3 border-t border-[var(--border-subtle)] flex flex-wrap items-center gap-2 text-xs">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard.writeText(r.answer);
-                          setCopiedId(turn.id);
-                          setTimeout(() => setCopiedId(null), 1500);
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg hover:bg-[var(--card-subtle)] text-[var(--text-secondary)]"
-                      >
-                        {copiedId === turn.id ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                        {copiedId === turn.id ? 'Copied' : 'Copy'}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedEvidence((prev) => ({ ...prev, [turn.id]: !prev[turn.id] }))
-                        }
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg hover:bg-[var(--card-subtle)] text-[var(--text-secondary)]"
-                      >
-                        <Code2 className="w-3.5 h-3.5" />
-                        How this was calculated
-                        {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                      </button>
-
-                      {r.chart && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => onOpenChartInStudio(r.chart!)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg hover:bg-[var(--card-subtle)] text-[var(--text-secondary)]"
-                          >
-                            <BarChart3 className="w-3.5 h-3.5" />
-                            Open in Chart Studio
-                          </button>
-                          {canWrite && (
-                            <button
-                              type="button"
-                              onClick={() => onPinChart(r.chart!.title, r.chart!)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg hover:bg-[var(--card-subtle)] text-[var(--text-secondary)]"
-                            >
-                              <Pin className="w-3.5 h-3.5" />
-                              Pin
-                            </button>
-                          )}
-                        </>
-                      )}
+                      {r.chart && <InlineChart chart={r.chart} />}
 
                       {r.rows && r.rows.length > 0 && r.columns && r.columns.length > 0 && (
+                        <div className="overflow-x-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--card-bg)]">
+                          <table className="w-full text-xs text-left border-collapse">
+                            <thead className="bg-[var(--card-subtle)] text-[var(--text-secondary)]">
+                              <tr>
+                                {r.columns.map((col) => (
+                                  <th
+                                    key={col}
+                                    className="px-3.5 py-2.5 font-semibold border-b border-[var(--border-subtle)]"
+                                  >
+                                    {col}
+                                  </th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-[var(--border-subtle)] tabular-nums">
+                              {r.rows.slice(0, 10).map((row, idx) => (
+                                <tr key={idx}>
+                                  {r.columns.map((col) => (
+                                    <td key={col} className="px-3.5 py-2 text-[var(--text-primary)]">
+                                      {String(row[col] ?? '—')}
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+
+                      {/* Compact Answer Action Bar */}
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard.writeText(r.answer);
+                            setCopiedId(turn.id);
+                            setTimeout(() => setCopiedId(null), 1500);
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg hover:bg-[var(--card-bg)] text-[var(--text-secondary)]"
+                        >
+                          {copiedId === turn.id ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-500" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                          {copiedId === turn.id ? 'Copied' : 'Copy'}
+                        </button>
+
                         <button
                           type="button"
                           onClick={() =>
-                            downloadRowsCsv(`${dataset.filename}_result.csv`, r.columns, r.rows)
+                            setOpenCodeIds((prev) => ({ ...prev, [turn.id]: !prev[turn.id] }))
                           }
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg hover:bg-[var(--card-subtle)] text-[var(--text-secondary)]"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg hover:bg-[var(--card-bg)] text-[var(--text-secondary)]"
                         >
-                          <Download className="w-3.5 h-3.5" />
-                          Export CSV
+                          <Code2 className="w-3.5 h-3.5" />
+                          {codeOpen ? 'Hide code' : 'View code'}
                         </button>
-                      )}
-                    </div>
 
-                    {isExpanded && (
-                      <div className="mt-3 rounded-xl bg-[var(--card-subtle)] border border-[var(--border-subtle)] p-3 text-xs space-y-2">
-                        <div className="text-[var(--text-secondary)]">
-                          <strong>Method:</strong> {r.analytical_method} · <strong>Dataset:</strong>{' '}
-                          {r.filename}
-                        </div>
-                        {r.sql && (
-                          <pre className="p-2.5 rounded-lg bg-[#202020] text-[#D2F45C] overflow-x-auto text-[11px]">
-                            {r.sql}
-                            {r.sql_params?.length ? `\n-- params: ${JSON.stringify(r.sql_params)}` : ''}
-                          </pre>
+                        {r.chart && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => onOpenChartInStudio(r.chart!)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg hover:bg-[var(--card-bg)] text-[var(--text-secondary)]"
+                            >
+                              <BarChart3 className="w-3.5 h-3.5" />
+                              Chart Studio
+                            </button>
+                            {canWrite && (
+                              <button
+                                type="button"
+                                onClick={() => onPinChart(r.chart!.title, r.chart!)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg hover:bg-[var(--card-bg)] text-[var(--text-secondary)]"
+                              >
+                                <Pin className="w-3.5 h-3.5" />
+                                Pin
+                              </button>
+                            )}
+                          </>
                         )}
-                        {r.assumptions?.length > 0 && (
-                          <ul className="list-disc pl-4 text-[var(--text-secondary)] space-y-0.5">
-                            {r.assumptions.map((a, i) => (
-                              <li key={i}>{a}</li>
-                            ))}
-                          </ul>
+
+                        {r.rows && r.rows.length > 0 && r.columns && r.columns.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              downloadRowsCsv(`${dataset.filename}_result.csv`, r.columns, r.rows)
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg hover:bg-[var(--card-bg)] text-[var(--text-secondary)]"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            CSV
+                          </button>
                         )}
                       </div>
-                    )}
+
+                      {codeOpen && <CodeInspector response={r} />}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-        <div ref={bottomRef} />
+                );
+              })}
+            </>
+          )}
+          <div ref={bottomRef} />
+        </div>
       </div>
 
-      {/* Sticky bottom composer */}
-      <div className="shrink-0 border-t border-[var(--border-subtle)] bg-[var(--workspace-bg)] px-4 sm:px-8 py-3.5">
-        <div className="max-w-3xl mx-auto">
+      {/* Centered Sticky Bottom Composer */}
+      <div className="shrink-0 bg-[var(--workspace-bg)] px-4 sm:px-8 pb-4 pt-2">
+        <div className="max-w-[920px] w-full mx-auto relative">
           {error && (
             <div className="mb-2 rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-xs text-red-600 dark:text-red-300">
               {error}
@@ -573,69 +663,190 @@ export function CentralChatWorkspace({
           )}
 
           {selectedRowIds.length > 0 && (
-            <div className="mb-2 flex items-center justify-between rounded-xl bg-[#D2F45C]/25 px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)]">
+            <div className="mb-2 flex items-center justify-between rounded-xl bg-[#D2F45C]/30 px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)]">
               <span>Scope: {selectedRowIds.length} selected row(s) from Data Explorer</span>
               <button type="button" onClick={onClearSelection} className="underline">
-                Reset to entire dataset
+                Reset scope
               </button>
             </div>
           )}
 
-          <div className="rounded-[18px] bg-[var(--card-bg)] border border-[var(--border-strong)] p-2.5 shadow-sm">
+          {/* Tools Dropdown */}
+          {toolsOpen && (
+            <div className="absolute bottom-full mb-2 left-10 z-30 w-64 rounded-2xl border border-[var(--border-strong)] bg-[var(--card-bg)] shadow-xl p-2 text-xs space-y-0.5">
+              {[
+                { label: 'Analyze dataset', fn: () => submitQuestion('What is this dataset about?') },
+                { label: 'Generate chart', fn: () => onNavigateView('charts') },
+                { label: 'Check data quality', fn: () => onNavigateView('quality') },
+                { label: 'Detect anomalies', fn: () => submitQuestion('Detect anomalies in this dataset') },
+                { label: 'Explore data table', fn: () => onNavigateView('explorer') },
+                ...(canWrite
+                  ? [{ label: 'Clean / join data', fn: () => onNavigateView('quality') }]
+                  : []),
+                {
+                  label: 'Generate report',
+                  fn: () => void downloadHtmlReport(dataset.dataset_id, dataset.filename),
+                },
+              ].map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => {
+                    setToolsOpen(false);
+                    item.fn();
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-[var(--card-subtle)] font-medium text-[var(--text-primary)]"
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Workflows Dropdown */}
+          {workflowsOpen && (
+            <div className="absolute bottom-full mb-2 left-36 z-30 w-72 rounded-2xl border border-[var(--border-strong)] bg-[var(--card-bg)] shadow-xl p-2 text-xs space-y-1 max-h-72 overflow-y-auto">
+              <div className="px-2.5 py-1 text-[10px] font-bold uppercase text-[var(--text-muted)]">
+                Quick Run Workflow
+              </div>
+              {workflowList.prebuilt.map((wf) => (
+                <button
+                  key={wf.workflow_id}
+                  type="button"
+                  onClick={() => void handleRunWorkflowInline(wf)}
+                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-[var(--card-subtle)]"
+                >
+                  <div className="font-semibold text-[var(--text-primary)]">{wf.name}</div>
+                  <div className="text-[10px] text-[var(--text-secondary)] line-clamp-1">
+                    {wf.description}
+                  </div>
+                </button>
+              ))}
+              {workflowList.custom.map((wf) => (
+                <button
+                  key={wf.workflow_id}
+                  type="button"
+                  onClick={() => void handleRunWorkflowInline(wf)}
+                  className="w-full text-left px-3 py-2 rounded-xl hover:bg-[var(--card-subtle)]"
+                >
+                  <div className="font-semibold text-[#258B87]">{wf.name}</div>
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  setWorkflowsOpen(false);
+                  onNavigateView('workflows');
+                }}
+                className="w-full text-center py-2 rounded-xl bg-[#202020] text-[#D2F45C] font-bold mt-1"
+              >
+                Open Workflow Studio
+              </button>
+            </div>
+          )}
+
+          <div className="rounded-[20px] bg-[var(--card-bg)] border border-[var(--border-strong)] px-3.5 py-2.5 shadow-sm">
             <textarea
-              rows={2}
+              ref={textareaRef}
+              rows={1}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={`Ask about ${dataset.filename} (Enter to send, Shift+Enter for new line)...`}
-              className="w-full resize-none bg-transparent px-2 py-1 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+              title="Press Enter to send, Shift+Enter for new line"
+              placeholder="Ask anything about your data..."
+              className="w-full resize-none bg-transparent py-1 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
             />
-            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--border-subtle)]">
-              <div className="flex items-center gap-2">
+
+            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[var(--border-subtle)] text-xs">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {canWrite && (
                   <button
                     type="button"
                     onClick={onOpenUpload}
-                    title="Upload CSV"
+                    title="Attach / Upload CSV"
                     className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--card-subtle)]"
                   >
                     <Paperclip className="w-4 h-4" />
                   </button>
                 )}
-                <div className="inline-flex rounded-lg bg-[var(--card-subtle)] p-0.5 text-[11px] font-semibold">
-                  {(['local', 'smart', 'deep'] as AnalysisMode[]).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setMode(m)}
-                      className={`px-2.5 py-1 rounded-md capitalize transition ${
-                        mode === m
-                          ? 'bg-[#202020] text-[#D2F45C]'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {m}
-                    </button>
-                  ))}
-                </div>
-                <span className="hidden sm:inline text-[11px] text-[var(--text-muted)] truncate max-w-[160px]">
-                  {dataset.filename}
+
+                {/* Compact AI Mode Selector */}
+                <select
+                  value={mode}
+                  onChange={(e) => setMode(e.target.value as AnalysisMode)}
+                  title="Local: 0 LLM calls | Smart: deterministic + LLM fallback | Deep: multi-step"
+                  className="rounded-lg border border-[var(--border-subtle)] bg-[var(--card-subtle)] px-2 py-1 text-[11px] font-bold text-[var(--text-primary)] cursor-pointer"
+                >
+                  <option value="local">Local</option>
+                  <option value="smart">Smart</option>
+                  <option value="deep">Deep</option>
+                </select>
+
+                {/* Analytical Engine Indicator */}
+                <span
+                  title="Auto routes SQL calculations to DuckDB and quality/anomalies/correlations to Pandas"
+                  className="hidden sm:inline-flex items-center gap-1 rounded-lg bg-[var(--card-subtle)] px-2 py-1 text-[11px] font-semibold text-[var(--text-secondary)]"
+                >
+                  <Database className="w-3 h-3 text-[#258B87]" />
+                  Auto · DuckDB
                 </span>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setToolsOpen((o) => !o);
+                    setWorkflowsOpen(false);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:bg-[var(--card-subtle)]"
+                >
+                  <Wrench className="w-3 h-3" />
+                  Tools
+                  <ChevronDown className="w-3 h-3" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWorkflowsOpen((o) => !o);
+                    setToolsOpen(false);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:bg-[var(--card-subtle)]"
+                >
+                  <Workflow className="w-3 h-3" />
+                  Workflows
+                  <ChevronDown className="w-3 h-3" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPromptsOpen(true)}
+                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-[var(--text-secondary)] hover:bg-[var(--card-subtle)]"
+                >
+                  <Bookmark className="w-3 h-3" />
+                  Prompts
+                </button>
               </div>
 
               <button
                 type="button"
                 disabled={sending || !input.trim()}
                 onClick={() => submitQuestion(input)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-[#202020] text-[#D2F45C] hover:opacity-90 disabled:opacity-45 transition"
+                title="Send (Enter)"
+                className="w-8 h-8 rounded-full bg-[#202020] text-[#D2F45C] flex items-center justify-center hover:opacity-90 disabled:opacity-40 transition"
               >
-                {sending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                Send
+                {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowUp className="w-4 h-4" />}
               </button>
             </div>
           </div>
         </div>
       </div>
+
+      <SavedPromptsPanel
+        open={promptsOpen}
+        canWrite={canWrite}
+        onClose={() => setPromptsOpen(false)}
+        onInsertPrompt={(text) => setInput(text)}
+      />
     </div>
   );
 }

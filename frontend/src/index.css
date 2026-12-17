@@ -122,6 +122,10 @@ body,
   font-family: 'Dancing Script', cursive;
 }
 
+.font-script {
+  font-family: 'Great Vibes', 'Dancing Script', cursive;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

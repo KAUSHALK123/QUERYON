@@ -1,23 +1,26 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  BarChart3,
+  ChevronDown,
+  ChevronRight,
   Database,
   Download,
-  LayoutDashboard,
+  Edit2,
+  FileSpreadsheet,
+  FolderOpen,
   LogOut,
   MessageSquare,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightOpen,
+  Pin,
   Plus,
   Search,
   Shield,
-  ShieldCheck,
   Sun,
-  Table2,
   Trash2,
+  Workflow,
 } from 'lucide-react';
 import { AnalyticsOverview } from '../components/AnalyticsOverview';
 import { CentralChatWorkspace, type ChatTurn } from '../components/CentralChatWorkspace';
@@ -28,9 +31,11 @@ import { QueryonLogo } from '../components/QueryonLogo';
 import { RightContextPanel } from '../components/RightContextPanel';
 import { EmptyState, ErrorState, LoadingState } from '../components/StateViews';
 import { UploadWorkspace } from '../components/UploadWorkspace';
+import { WorkflowStudio } from '../components/WorkflowStudio';
 import { useAuth } from '../contexts/AuthContext';
 import {
   createPin,
+  deleteChat,
   deleteDataset,
   deletePin,
   downloadHtmlReport,
@@ -41,15 +46,18 @@ import {
   getDatasetIntelligence,
   getInsights,
   getNlpUsage,
+  listChats,
   listDatasets,
   listPins,
   listSampleDatasets,
   loadSampleDataset,
+  renameChat,
 } from '../services/api';
 import type {
   AnomalyResponse,
   ChartContext,
   ChartResponse,
+  ChatWorkspace,
   CorrelationResponse,
   DashboardResponse,
   DataQualityResponse,
@@ -60,9 +68,21 @@ import type {
   PinnedItem,
   QueryResponse,
   SampleDatasetInfo,
+  WorkflowRunResult,
 } from '../types/api';
 
-type CenterView = 'chat' | 'playground' | 'charts' | 'explorer' | 'quality' | 'upload';
+type CenterView = 'chat' | 'playground' | 'charts' | 'explorer' | 'quality' | 'workflows' | 'upload';
+
+function getDateBucketLabel(iso: string): 'Today' | 'Yesterday' | 'Earlier' {
+  const d = new Date(iso);
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startYesterday = new Date(startToday);
+  startYesterday.setDate(startYesterday.getDate() - 1);
+  if (d >= startToday) return 'Today';
+  if (d >= startYesterday) return 'Yesterday';
+  return 'Earlier';
+}
 
 export function WorkspacePage() {
   const { user, signOut } = useAuth();
@@ -71,12 +91,15 @@ export function WorkspacePage() {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [centerView, setCenterView] = useState<CenterView>('chat');
   const [leftOpen, setLeftOpen] = useState(true);
-  const [rightOpen, setRightOpen] = useState(true);
+  // Right panel collapsed by default so central conversation is clean & centered
+  const [rightOpen, setRightOpen] = useState(false);
 
   const [datasets, setDatasets] = useState<DatasetProfile[]>([]);
+  const [chats, setChats] = useState<ChatWorkspace[]>([]);
+  const [expandedChats, setExpandedChats] = useState<Record<string, boolean>>({});
   const [samples, setSamples] = useState<SampleDatasetInfo[]>([]);
   const [activeDatasetId, setActiveDatasetId] = useState<string | null>(null);
-  const [datasetSearch, setDatasetSearch] = useState('');
+  const [sidebarSearch, setSidebarSearch] = useState('');
 
   const [dashboard, setDashboard] = useState<DashboardResponse | null>(null);
   const [quality, setQuality] = useState<DataQualityResponse | null>(null);
@@ -92,8 +115,9 @@ export function WorkspacePage() {
   const [selectedColumns, setSelectedColumns] = useState<string[]>([]);
   const [chartContext, setChartContext] = useState<ChartContext | null>(null);
   const [queuedQuestion, setQueuedQuestion] = useState<string | null>(null);
-  const [chatTurns, setChatTurns] = useState<ChatTurn[]>([]);
+  const [, setChatTurns] = useState<ChatTurn[]>([]);
   const [latestResponse, setLatestResponse] = useState<QueryResponse | null>(null);
+  const [latestWorkflowRun, setLatestWorkflowRun] = useState<WorkflowRunResult | null>(null);
 
   const [loadingInitial, setLoadingInitial] = useState(true);
   const [loadingAnalytics, setLoadingAnalytics] = useState(false);
@@ -112,12 +136,22 @@ export function WorkspacePage() {
 
   const activeProfile = datasets.find((d) => d.dataset_id === activeDatasetId) ?? null;
 
+  const refreshChats = async () => {
+    try {
+      const ch = await listChats();
+      setChats(ch);
+    } catch {
+      // ignore
+    }
+  };
+
   useEffect(() => {
     let active = true;
-    Promise.all([listDatasets(), listPins(), getNlpUsage(), listSampleDatasets()])
-      .then(([ds, pn, us, smp]) => {
+    Promise.all([listDatasets(), listChats(), listPins(), getNlpUsage(), listSampleDatasets()])
+      .then(([ds, ch, pn, us, smp]) => {
         if (!active) return;
         setDatasets(ds);
+        setChats(ch);
         setPins(pn);
         setUsage(us);
         setSamples(smp);
@@ -165,6 +199,7 @@ export function WorkspacePage() {
         setIntelligence(intel);
         setCorrelation(corr);
         setUsage(us);
+        void refreshChats();
       })
       .catch((err) => {
         if (active) setErrorMsg(err instanceof Error ? err.message : 'Failed to load analytics.');
@@ -189,6 +224,7 @@ export function WorkspacePage() {
     setSelectedColumns([]);
     setCenterView('chat');
     setToast(`Loaded ${added[0].filename}`);
+    void refreshChats();
   };
 
   const handleLoadSample = async (filename: string) => {
@@ -211,10 +247,23 @@ export function WorkspacePage() {
         }
         return next;
       });
+      await refreshChats();
       setToast('Dataset removed.');
     } catch (err) {
       setToast(err instanceof Error ? err.message : 'Unable to delete dataset.');
     }
+  };
+
+  const handleRenameChat = async (chat: ChatWorkspace) => {
+    const next = window.prompt('Rename analysis:', chat.title);
+    if (!next || !next.trim()) return;
+    await renameChat(chat.chat_id, next.trim());
+    await refreshChats();
+  };
+
+  const handleDeleteChat = async (chatId: string) => {
+    await deleteChat(chatId);
+    await refreshChats();
   };
 
   const refreshPinsAndUsage = async (msg?: string) => {
@@ -246,17 +295,28 @@ export function WorkspacePage() {
     await refreshPinsAndUsage('Pinned chart to Playground');
   };
 
-  const filteredDatasets = datasets.filter((d) =>
-    d.filename.toLowerCase().includes(datasetSearch.trim().toLowerCase())
+  const q = sidebarSearch.trim().toLowerCase();
+  const filteredChats = chats.filter(
+    (c) =>
+      c.title.toLowerCase().includes(q) ||
+      (c.dataset_filename || '').toLowerCase().includes(q) ||
+      c.messages.some((m) => m.content.toLowerCase().includes(q))
   );
+  const groupedChats: Record<'Today' | 'Yesterday' | 'Earlier', ChatWorkspace[]> = {
+    Today: [],
+    Yesterday: [],
+    Earlier: [],
+  };
+  for (const c of filteredChats) {
+    groupedChats[getDateBucketLabel(c.updated_at)].push(c);
+  }
 
   return (
     <div className="h-screen w-screen overflow-hidden bg-[var(--app-bg)] p-1.5 sm:p-2.5 flex">
-      {/* Flux-inspired Rounded Outer Application Frame */}
       <div className="flex-1 flex min-w-0 min-h-0 rounded-[24px] sm:rounded-[28px] overflow-hidden border border-[var(--border-subtle)] bg-[var(--workspace-bg)] shadow-[var(--glass-shadow)]">
-        {/* LEFT SIDEBAR (Dark Charcoal #202020, Julius structure) */}
+        {/* LEFT SIDEBAR: Branding, New analysis, Expandable Conversation Tree, Resources & Account */}
         {leftOpen && (
-          <aside className="w-[240px] lg:w-[255px] shrink-0 bg-[var(--sidebar-bg)] text-[var(--sidebar-text)] flex flex-col h-full border-r border-white/10">
+          <aside className="w-[245px] lg:w-[260px] shrink-0 bg-[var(--sidebar-bg)] text-[var(--sidebar-text)] flex flex-col h-full border-r border-white/10">
             <div className="px-4 py-3.5 flex items-center justify-between border-b border-white/10">
               <Link to="/" className="flex items-center gap-2">
                 <QueryonLogo className="w-7 h-7" />
@@ -273,7 +333,7 @@ export function WorkspacePage() {
             </div>
 
             {canWrite && (
-              <div className="p-3">
+              <div className="p-3 pb-2">
                 <button
                   type="button"
                   onClick={() => setCenterView('upload')}
@@ -285,70 +345,173 @@ export function WorkspacePage() {
               </div>
             )}
 
-            <div className="px-3 space-y-1 text-xs">
-              {[
-                { id: 'chat' as CenterView, label: 'My analyses (Chat)', icon: MessageSquare },
-                { id: 'playground' as CenterView, label: 'Playground', icon: LayoutDashboard },
-                { id: 'charts' as CenterView, label: 'Chart Studio', icon: BarChart3 },
-                { id: 'explorer' as CenterView, label: 'Data Explorer', icon: Table2 },
-                { id: 'quality' as CenterView, label: 'Data Quality', icon: ShieldCheck },
-              ].map((nav) => {
-                const Icon = nav.icon;
-                const active = centerView === nav.id;
-                return (
-                  <button
-                    key={nav.id}
-                    type="button"
-                    onClick={() => setCenterView(nav.id)}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl font-semibold transition ${
-                      active
-                        ? 'bg-white/12 text-[#D2F45C]'
-                        : 'text-white/70 hover:text-white hover:bg-white/5'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{nav.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Dataset / Conversation Switcher */}
-            <div className="mt-4 px-3 flex-1 min-h-0 flex flex-col">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-white/45 px-1 mb-2">
-                My Datasets ({datasets.length})
-              </div>
-              <div className="relative mb-2">
+            {/* Search */}
+            <div className="px-3 pb-2">
+              <div className="relative">
                 <Search className="w-3.5 h-3.5 text-white/40 absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
-                  value={datasetSearch}
-                  onChange={(e) => setDatasetSearch(e.target.value)}
-                  placeholder="Search datasets..."
+                  value={sidebarSearch}
+                  onChange={(e) => setSidebarSearch(e.target.value)}
+                  placeholder="Search analyses..."
                   className="w-full rounded-lg bg-white/5 border border-white/10 pl-8 pr-2.5 py-1.5 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-[#D2F45C]"
                 />
               </div>
-              <div className="flex-1 overflow-y-auto space-y-1 pr-1">
-                {filteredDatasets.map((ds) => {
-                  const isSel = ds.dataset_id === activeDatasetId;
-                  return (
+            </div>
+
+            {/* Independently Scrollable Sidebar Body */}
+            <div className="flex-1 min-h-0 overflow-y-auto px-3 space-y-4 text-xs pb-3">
+              {/* MY ANALYSES — Expandable Date-Grouped Conversation Tree */}
+              <div>
+                <div className="px-1 text-[10px] font-bold uppercase tracking-wider text-white/45 mb-1.5 flex items-center gap-1.5">
+                  <MessageSquare className="w-3 h-3" />
+                  My analyses
+                </div>
+
+                {filteredChats.length === 0 ? (
+                  <p className="px-2 text-[11px] text-white/40">
+                    Upload or open a dataset to begin an analysis.
+                  </p>
+                ) : (
+                  (['Today', 'Yesterday', 'Earlier'] as const).map((bucket) => {
+                    const list = groupedChats[bucket];
+                    if (!list.length) return null;
+                    return (
+                      <div key={bucket} className="mt-2">
+                        <div className="px-2 text-[10px] font-semibold text-white/40 mb-1">
+                          {bucket}
+                        </div>
+                        <div className="space-y-0.5">
+                          {list.map((chat) => {
+                            const isActive = chat.dataset_id === activeDatasetId;
+                            const isExp = expandedChats[chat.chat_id] ?? isActive;
+                            const userQuestions = chat.messages
+                              .map((m, idx) => ({ m, idx }))
+                              .filter(({ m }) => m.role === 'user');
+
+                            return (
+                              <div key={chat.chat_id}>
+                                <div
+                                  className={`group flex items-center justify-between rounded-xl px-2 py-1.5 cursor-pointer transition ${
+                                    isActive
+                                      ? 'bg-white/12 text-[#D2F45C]'
+                                      : 'text-white/75 hover:bg-white/5 hover:text-white'
+                                  }`}
+                                  onClick={() => {
+                                    if (chat.dataset_id) setActiveDatasetId(chat.dataset_id);
+                                    setCenterView('chat');
+                                  }}
+                                >
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setExpandedChats((prev) => ({
+                                          ...prev,
+                                          [chat.chat_id]: !isExp,
+                                        }));
+                                      }}
+                                      className="p-0.5 text-white/45 hover:text-white"
+                                    >
+                                      {isExp ? (
+                                        <ChevronDown className="w-3 h-3" />
+                                      ) : (
+                                        <ChevronRight className="w-3 h-3" />
+                                      )}
+                                    </button>
+                                    <span title={chat.title} className="font-semibold truncate">
+                                      {chat.title}
+                                    </span>
+                                  </div>
+                                  {canWrite && (
+                                    <div className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5 shrink-0">
+                                      <button
+                                        type="button"
+                                        title="Rename"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          void handleRenameChat(chat);
+                                        }}
+                                        className="p-1 hover:text-white text-white/50"
+                                      >
+                                        <Edit2 className="w-3 h-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        title="Delete"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          void handleDeleteChat(chat.chat_id);
+                                        }}
+                                        className="p-1 hover:text-red-400 text-white/50"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+
+                                {/* Child questions inside expanded conversation */}
+                                {isExp && userQuestions.length > 0 && (
+                                  <div className="ml-5 pl-2.5 border-l border-white/10 space-y-0.5 my-1">
+                                    {userQuestions.map(({ m, idx }) => (
+                                      <button
+                                        key={idx}
+                                        type="button"
+                                        title={m.content}
+                                        onClick={() => {
+                                          if (chat.dataset_id) setActiveDatasetId(chat.dataset_id);
+                                          setCenterView('chat');
+                                          setTimeout(() => {
+                                            document
+                                              .getElementById(`turn_${idx}`)
+                                              ?.scrollIntoView({ behavior: 'smooth' });
+                                          }, 120);
+                                        }}
+                                        className="w-full text-left truncate py-1 px-1.5 rounded-lg text-[11px] text-white/55 hover:text-white hover:bg-white/5"
+                                      >
+                                        {m.content}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* MY DATASETS */}
+              <div>
+                <div className="px-1 text-[10px] font-bold uppercase tracking-wider text-white/45 mb-1.5 flex items-center gap-1.5">
+                  <FolderOpen className="w-3 h-3" />
+                  My datasets ({datasets.length})
+                </div>
+                <div className="space-y-0.5">
+                  {datasets.map((ds) => (
                     <div
                       key={ds.dataset_id}
-                      className={`group flex items-center justify-between rounded-xl px-2.5 py-2 text-xs cursor-pointer transition ${
-                        isSel ? 'bg-white/12 text-white' : 'text-white/65 hover:bg-white/5 hover:text-white'
-                      }`}
                       onClick={() => {
                         setActiveDatasetId(ds.dataset_id);
                         if (centerView === 'upload') setCenterView('chat');
                       }}
+                      className={`group flex items-center justify-between rounded-xl px-2.5 py-1.5 cursor-pointer ${
+                        ds.dataset_id === activeDatasetId
+                          ? 'bg-white/10 text-white'
+                          : 'text-white/65 hover:bg-white/5'
+                      }`}
                     >
                       <div className="min-w-0">
-                        <div className="font-semibold truncate flex items-center gap-1.5">
-                          <Database className="w-3.5 h-3.5 shrink-0 text-[#52CBD8]" />
-                          <span className="truncate">{ds.filename}</span>
-                        </div>
-                        <div className="text-[10px] text-white/45 tabular-nums pl-5">
-                          {ds.row_count.toLocaleString()} × {ds.column_count}
+                        <div className="font-medium truncate flex items-center gap-1.5">
+                          <FileSpreadsheet className="w-3.5 h-3.5 text-[#52CBD8] shrink-0" />
+                          <span title={ds.filename} className="truncate">
+                            {ds.filename}
+                          </span>
                         </div>
                       </div>
                       {canWrite && (
@@ -358,19 +521,57 @@ export function WorkspacePage() {
                             e.stopPropagation();
                             void handleDeleteDataset(ds.dataset_id);
                           }}
-                          title="Delete dataset"
-                          className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-white/10 text-white/50 hover:text-red-400"
+                          className="opacity-0 group-hover:opacity-100 p-1 text-white/45 hover:text-red-400"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-3 h-3" />
                         </button>
                       )}
                     </div>
-                  );
-                })}
+                  ))}
+                </div>
+              </div>
+
+              {/* RESOURCES: Saved charts, Reports, Workflows */}
+              <div className="space-y-0.5 pt-1 border-t border-white/10">
+                <button
+                  type="button"
+                  onClick={() => setCenterView('playground')}
+                  className="w-full flex items-center justify-between px-2.5 py-2 rounded-xl text-white/75 hover:bg-white/5 hover:text-white"
+                >
+                  <span className="flex items-center gap-2">
+                    <Pin className="w-3.5 h-3.5 text-[#B3A5ED]" />
+                    Saved charts
+                  </span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10">{pins.length}</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!activeProfile}
+                  onClick={() =>
+                    activeProfile &&
+                    void downloadHtmlReport(activeProfile.dataset_id, activeProfile.filename)
+                  }
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-white/75 hover:bg-white/5 hover:text-white disabled:opacity-40"
+                >
+                  <Download className="w-3.5 h-3.5 text-[#52CBD8]" />
+                  Reports
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCenterView('workflows')}
+                  className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-xl ${
+                    centerView === 'workflows'
+                      ? 'bg-white/12 text-[#D2F45C] font-bold'
+                      : 'text-white/75 hover:bg-white/5 hover:text-white'
+                  }`}
+                >
+                  <Workflow className="w-3.5 h-3.5 text-[#D2F45C]" />
+                  Workflows
+                </button>
               </div>
             </div>
 
-            {/* Bottom Account & Controls */}
+            {/* Bottom Account, Settings & Logout */}
             <div className="p-3 border-t border-white/10 space-y-2 text-xs">
               {usage && (
                 <div className="flex items-center justify-between px-2 py-1 rounded-lg bg-white/5 text-[11px] text-white/70">
@@ -391,7 +592,7 @@ export function WorkspacePage() {
                 <button
                   type="button"
                   onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
-                  title="Toggle theme"
+                  title="Settings: Toggle light/dark theme"
                   className="p-1.5 rounded-lg bg-white/5 text-white/75 hover:text-white"
                 >
                   {theme === 'light' ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
@@ -423,7 +624,7 @@ export function WorkspacePage() {
 
         {/* CENTRAL WORKSPACE */}
         <div className="flex-1 min-w-0 flex flex-col h-full">
-          {/* Compact Top Bar */}
+          {/* Compact Top Bar with Primary Analytical Views (No Duplicate Left-Sidebar Tabs) */}
           <header className="h-13 shrink-0 border-b border-[var(--border-subtle)] bg-[var(--card-bg)] px-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               {!leftOpen && (
@@ -436,17 +637,12 @@ export function WorkspacePage() {
                   <PanelLeftOpen className="w-4 h-4" />
                 </button>
               )}
+              <Database className="w-4 h-4 text-[#258B87] shrink-0" />
               <span className="text-sm font-bold text-[var(--text-primary)] truncate">
                 {activeProfile ? activeProfile.filename : 'QUERYON Workspace'}
               </span>
-              {activeProfile && (
-                <span className="hidden sm:inline-flex text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[var(--card-subtle)] text-[var(--text-secondary)] tabular-nums">
-                  {activeProfile.row_count.toLocaleString()} rows
-                </span>
-              )}
             </div>
 
-            {/* Compact View Switcher */}
             <div className="hidden md:flex items-center gap-1 rounded-xl bg-[var(--card-subtle)] p-1 text-xs font-semibold">
               {(
                 [
@@ -487,7 +683,7 @@ export function WorkspacePage() {
                 <button
                   type="button"
                   onClick={() => setRightOpen(true)}
-                  title="Open context panel"
+                  title="Open Files, Evidence & Code panel"
                   className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:bg-[var(--card-subtle)]"
                 >
                   <PanelRightOpen className="w-4 h-4" />
@@ -496,7 +692,7 @@ export function WorkspacePage() {
             </div>
           </header>
 
-          {/* Main View Content */}
+          {/* Main Central Area */}
           <main className="flex-1 min-h-0 overflow-hidden">
             {loadingInitial ? (
               <div className="p-6">
@@ -508,6 +704,15 @@ export function WorkspacePage() {
                   onDatasetsAdded={handleDatasetsAdded}
                   existingCount={datasets.length}
                   datasets={datasets}
+                />
+              </div>
+            ) : centerView === 'workflows' ? (
+              <div className="h-full overflow-y-auto p-6">
+                <WorkflowStudio
+                  activeDataset={activeProfile}
+                  datasets={datasets}
+                  canWrite={canWrite}
+                  onRunInChat={(res) => setLatestWorkflowRun(res)}
                 />
               </div>
             ) : centerView === 'chat' ? (
@@ -527,6 +732,7 @@ export function WorkspacePage() {
                 }}
                 onOpenUpload={() => setCenterView('upload')}
                 onLoadSample={(fn) => void handleLoadSample(fn)}
+                onNavigateView={(v) => setCenterView(v)}
                 onOpenChartInStudio={(chart) => {
                   setChartContext({
                     chart_type: chart.chart_type,
@@ -537,8 +743,12 @@ export function WorkspacePage() {
                   setCenterView('charts');
                 }}
                 onPinChart={(title, chart) => void handlePinFromChat(title, chart)}
-                onTurnsChange={setChatTurns}
+                onTurnsChange={(t) => {
+                  setChatTurns(t);
+                  void refreshChats();
+                }}
                 onLatestResponse={setLatestResponse}
+                onLatestWorkflowRun={setLatestWorkflowRun}
               />
             ) : !activeProfile ? (
               <div className="p-6">
@@ -603,8 +813,8 @@ export function WorkspacePage() {
                   onDeletePin={(pinId) => void handleDeletePin(pinId)}
                   sharedFilter={sharedFilter}
                   onApplySharedFilter={setSharedFilter}
-                  onAskQuestion={(q) => {
-                    setQueuedQuestion(q);
+                  onAskQuestion={(qText) => {
+                    setQueuedQuestion(qText);
                     setCenterView('chat');
                   }}
                   onNavigateTab={(t) => {
@@ -626,13 +836,13 @@ export function WorkspacePage() {
           </main>
         </div>
 
-        {/* RIGHT CONTEXT PANEL (Outline | Files | Evidence) */}
+        {/* OPTIONAL RIGHT PANEL (Collapsed by default; zero space reserved when closed) */}
         {rightOpen && (
           <RightContextPanel
             dataset={activeProfile}
             quality={quality}
-            turns={chatTurns}
             latestResponse={latestResponse}
+            latestWorkflowRun={latestWorkflowRun}
             canGrantAccess={Boolean(canWrite && user?.auth_mode === 'jwt')}
             onCollapse={() => setRightOpen(false)}
           />

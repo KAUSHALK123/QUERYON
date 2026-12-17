@@ -96,6 +96,51 @@ class ChatStore:
                 )
                 """
             )
+            con.execute(
+                """
+                CREATE TABLE IF NOT EXISTS workflows (
+                    workflow_id TEXT PRIMARY KEY,
+                    owner_id TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    steps_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+                """
+            )
+            con.execute(
+                """
+                CREATE TABLE IF NOT EXISTS workflow_runs (
+                    run_id TEXT PRIMARY KEY,
+                    owner_id TEXT NOT NULL,
+                    workflow_id TEXT NOT NULL,
+                    workflow_name TEXT NOT NULL,
+                    dataset_id TEXT NOT NULL,
+                    dataset_filename TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    trace_json TEXT NOT NULL,
+                    summary TEXT NOT NULL,
+                    llm_calls INTEGER NOT NULL DEFAULT 0,
+                    tokens_used INTEGER NOT NULL DEFAULT 0,
+                    duration_ms REAL NOT NULL DEFAULT 0.0,
+                    created_at TEXT NOT NULL
+                )
+                """
+            )
+            con.execute(
+                """
+                CREATE TABLE IF NOT EXISTS saved_prompts (
+                    prompt_id TEXT PRIMARY KEY,
+                    owner_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    prompt_text TEXT NOT NULL,
+                    category TEXT NOT NULL DEFAULT 'general',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+                """
+            )
             con.commit()
 
     def create_chat(
@@ -521,6 +566,229 @@ class ChatStore:
             "created_at": row["created_at"],
             "last_seen_at": row["last_seen_at"],
         }
+
+    # --- Custom Workflows, Execution Traces & Saved Prompts ---
+
+    def list_workflows(self, owner_id: str) -> list[dict[str, Any]]:
+        with self._lock, self._connect() as con:
+            rows = con.execute(
+                "SELECT * FROM workflows WHERE owner_id = ? ORDER BY updated_at DESC",
+                (owner_id,),
+            ).fetchall()
+        return [
+            {
+                "workflow_id": r["workflow_id"],
+                "name": r["name"],
+                "description": r["description"],
+                "steps": json.loads(r["steps_json"]),
+                "created_at": r["created_at"],
+                "updated_at": r["updated_at"],
+            }
+            for r in rows
+        ]
+
+    def create_workflow(
+        self, owner_id: str, name: str, description: str, steps: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        wf_id = f"wf_{uuid.uuid4().hex[:10]}"
+        now = _utc_now()
+        with self._lock, self._connect() as con:
+            con.execute(
+                """
+                INSERT INTO workflows (workflow_id, owner_id, name, description, steps_json, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (wf_id, owner_id, name.strip(), description.strip(), json.dumps(steps), now, now),
+            )
+            con.commit()
+        return self.get_workflow(owner_id, wf_id)
+
+    def get_workflow(self, owner_id: str, workflow_id: str) -> dict[str, Any]:
+        with self._lock, self._connect() as con:
+            r = con.execute(
+                "SELECT * FROM workflows WHERE workflow_id = ? AND owner_id = ?",
+                (workflow_id, owner_id),
+            ).fetchone()
+        if not r:
+            raise KeyError(f"Workflow '{workflow_id}' not found.")
+        return {
+            "workflow_id": r["workflow_id"],
+            "name": r["name"],
+            "description": r["description"],
+            "steps": json.loads(r["steps_json"]),
+            "created_at": r["created_at"],
+            "updated_at": r["updated_at"],
+        }
+
+    def update_workflow(
+        self, owner_id: str, workflow_id: str, name: str, description: str, steps: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        now = _utc_now()
+        with self._lock, self._connect() as con:
+            cur = con.execute(
+                """
+                UPDATE workflows SET name = ?, description = ?, steps_json = ?, updated_at = ?
+                WHERE workflow_id = ? AND owner_id = ?
+                """,
+                (name.strip(), description.strip(), json.dumps(steps), now, workflow_id, owner_id),
+            )
+            con.commit()
+            if cur.rowcount == 0:
+                raise KeyError(f"Workflow '{workflow_id}' not found.")
+        return self.get_workflow(owner_id, workflow_id)
+
+    def delete_workflow(self, owner_id: str, workflow_id: str) -> None:
+        with self._lock, self._connect() as con:
+            cur = con.execute(
+                "DELETE FROM workflows WHERE workflow_id = ? AND owner_id = ?",
+                (workflow_id, owner_id),
+            )
+            con.commit()
+            if cur.rowcount == 0:
+                raise KeyError(f"Workflow '{workflow_id}' not found.")
+
+    def record_workflow_run(
+        self,
+        owner_id: str,
+        workflow_id: str,
+        workflow_name: str,
+        dataset_id: str,
+        dataset_filename: str,
+        status: str,
+        trace: list[dict[str, Any]],
+        summary: str,
+        llm_calls: int = 0,
+        tokens_used: int = 0,
+        duration_ms: float = 0.0,
+    ) -> dict[str, Any]:
+        run_id = f"run_{uuid.uuid4().hex[:10]}"
+        now = _utc_now()
+        with self._lock, self._connect() as con:
+            con.execute(
+                """
+                INSERT INTO workflow_runs (
+                    run_id, owner_id, workflow_id, workflow_name, dataset_id, dataset_filename,
+                    status, trace_json, summary, llm_calls, tokens_used, duration_ms, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    run_id, owner_id, workflow_id, workflow_name, dataset_id, dataset_filename,
+                    status, json.dumps(trace), summary, llm_calls, tokens_used, duration_ms, now,
+                ),
+            )
+            con.commit()
+        return {
+            "run_id": run_id,
+            "workflow_id": workflow_id,
+            "workflow_name": workflow_name,
+            "dataset_id": dataset_id,
+            "dataset_filename": dataset_filename,
+            "status": status,
+            "trace": trace,
+            "summary": summary,
+            "llm_calls": llm_calls,
+            "tokens_used": tokens_used,
+            "duration_ms": duration_ms,
+            "created_at": now,
+        }
+
+    def list_workflow_runs(self, owner_id: str, limit: int = 25) -> list[dict[str, Any]]:
+        with self._lock, self._connect() as con:
+            rows = con.execute(
+                "SELECT * FROM workflow_runs WHERE owner_id = ? ORDER BY created_at DESC LIMIT ?",
+                (owner_id, limit),
+            ).fetchall()
+        return [
+            {
+                "run_id": r["run_id"],
+                "workflow_id": r["workflow_id"],
+                "workflow_name": r["workflow_name"],
+                "dataset_id": r["dataset_id"],
+                "dataset_filename": r["dataset_filename"],
+                "status": r["status"],
+                "trace": json.loads(r["trace_json"]),
+                "summary": r["summary"],
+                "llm_calls": r["llm_calls"],
+                "tokens_used": r["tokens_used"],
+                "duration_ms": r["duration_ms"],
+                "created_at": r["created_at"],
+            }
+            for r in rows
+        ]
+
+    def list_saved_prompts(self, owner_id: str) -> list[dict[str, Any]]:
+        with self._lock, self._connect() as con:
+            rows = con.execute(
+                "SELECT * FROM saved_prompts WHERE owner_id = ? ORDER BY updated_at DESC",
+                (owner_id,),
+            ).fetchall()
+        return [
+            {
+                "prompt_id": r["prompt_id"],
+                "title": r["title"],
+                "prompt_text": r["prompt_text"],
+                "category": r["category"],
+                "created_at": r["created_at"],
+                "updated_at": r["updated_at"],
+            }
+            for r in rows
+        ]
+
+    def create_saved_prompt(
+        self, owner_id: str, title: str, prompt_text: str, category: str = "general"
+    ) -> dict[str, Any]:
+        pid = f"prm_{uuid.uuid4().hex[:10]}"
+        now = _utc_now()
+        with self._lock, self._connect() as con:
+            con.execute(
+                """
+                INSERT INTO saved_prompts (prompt_id, owner_id, title, prompt_text, category, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (pid, owner_id, title.strip(), prompt_text.strip(), category.strip() or "general", now, now),
+            )
+            con.commit()
+        return {
+            "prompt_id": pid,
+            "title": title.strip(),
+            "prompt_text": prompt_text.strip(),
+            "category": category.strip() or "general",
+            "created_at": now,
+            "updated_at": now,
+        }
+
+    def update_saved_prompt(
+        self, owner_id: str, prompt_id: str, title: str, prompt_text: str, category: str = "general"
+    ) -> dict[str, Any]:
+        now = _utc_now()
+        with self._lock, self._connect() as con:
+            cur = con.execute(
+                """
+                UPDATE saved_prompts SET title = ?, prompt_text = ?, category = ?, updated_at = ?
+                WHERE prompt_id = ? AND owner_id = ?
+                """,
+                (title.strip(), prompt_text.strip(), category.strip() or "general", now, prompt_id, owner_id),
+            )
+            con.commit()
+            if cur.rowcount == 0:
+                raise KeyError(f"Saved prompt '{prompt_id}' not found.")
+        return {
+            "prompt_id": prompt_id,
+            "title": title.strip(),
+            "prompt_text": prompt_text.strip(),
+            "category": category.strip() or "general",
+            "updated_at": now,
+        }
+
+    def delete_saved_prompt(self, owner_id: str, prompt_id: str) -> None:
+        with self._lock, self._connect() as con:
+            cur = con.execute(
+                "DELETE FROM saved_prompts WHERE prompt_id = ? AND owner_id = ?",
+                (prompt_id, owner_id),
+            )
+            con.commit()
+            if cur.rowcount == 0:
+                raise KeyError(f"Saved prompt '{prompt_id}' not found.")
 
     @staticmethod
     def _row_to_chat(row: sqlite3.Row) -> dict[str, Any]:

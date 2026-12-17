@@ -443,3 +443,101 @@ export async function updateUserStatus(userId: string, is_active: boolean): Prom
     body: JSON.stringify({ is_active }),
   });
 }
+
+// --- Workflow Studio & Saved Prompts ---
+
+import type {
+  SavedPromptRecord,
+  WorkflowDef,
+  WorkflowRunResult,
+  WorkflowStepDef,
+} from '../types/api';
+
+export async function listWorkflows(): Promise<{
+  prebuilt: WorkflowDef[];
+  custom: WorkflowDef[];
+  allowed_step_types: string[];
+}> {
+  return apiFetch('/api/workflows');
+}
+
+export async function createCustomWorkflow(payload: {
+  name: string;
+  description: string;
+  steps: WorkflowStepDef[];
+}): Promise<WorkflowDef> {
+  return apiFetch('/api/workflows', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updateCustomWorkflow(
+  workflowId: string,
+  payload: { name: string; description: string; steps: WorkflowStepDef[] }
+): Promise<WorkflowDef> {
+  return apiFetch(`/api/workflows/${encodeURIComponent(workflowId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deleteCustomWorkflow(workflowId: string): Promise<void> {
+  await apiFetch(`/api/workflows/${encodeURIComponent(workflowId)}`, { method: 'DELETE' });
+}
+
+export async function runWorkflow(
+  workflowId: string,
+  payload: {
+    dataset_id: string;
+    secondary_dataset_id?: string | null;
+    metric_override?: string | null;
+    category_override?: string | null;
+  }
+): Promise<WorkflowRunResult> {
+  return apiFetch(`/api/workflows/${encodeURIComponent(workflowId)}/run`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function listWorkflowRuns(): Promise<{ runs: WorkflowRunResult[] }> {
+  return apiFetch('/api/workflows/runs');
+}
+
+export async function listPrompts(): Promise<{
+  templates: SavedPromptRecord[];
+  saved: SavedPromptRecord[];
+}> {
+  return apiFetch('/api/prompts');
+}
+
+export async function createPrompt(payload: {
+  title: string;
+  prompt_text: string;
+  category?: string;
+}): Promise<SavedPromptRecord> {
+  return apiFetch('/api/prompts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function updatePrompt(
+  promptId: string,
+  payload: { title: string; prompt_text: string; category?: string }
+): Promise<SavedPromptRecord> {
+  return apiFetch(`/api/prompts/${encodeURIComponent(promptId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deletePrompt(promptId: string): Promise<void> {
+  await apiFetch(`/api/prompts/${encodeURIComponent(promptId)}`, { method: 'DELETE' });
+}

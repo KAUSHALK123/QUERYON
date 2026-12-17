@@ -47,3 +47,7 @@
 ## 11. Final Productization: Landing Page, Supabase Auth, RBAC & 3-Panel Workspace
 - **What it does:** Adds a public parallax landing page (`/`), Supabase Auth (`/login`, `/register`), backend-enforced RBAC (`admin`, `analyst`, `viewer`) with explicit `dataset_grants`, a Julius-style 3-panel central chat workspace (`/app`), and a protected Admin console (`/admin`).
 - **How it works:** `backend/app/auth.py` verifies Supabase JWTs via `PyJWT` (`HS256` or `JWKS`), resolves roles from SQLite `users` (never trusting client metadata), and isolates datasets by `user_id` + `dataset_grants`. `WorkspacePage.tsx` pairs a dark charcoal `#202020` left sidebar with `CentralChatWorkspace.tsx` (inline Recharts + sticky composer) and `RightContextPanel.tsx` (`Outline`, `Files`, `Evidence`).
+
+## 12. Reproducible Code Inspector, Workflow Studio & Saved Prompts
+- **What it does:** Exposes executed DuckDB SQL, equivalent reproducible Pandas code, and validated `QueryPlan` JSON (`CodeInspector.tsx`); provides a 7-workflow prebuilt library + custom step builder (`WorkflowStudio.tsx`) with real step traces; and persists user `SavedPrompts` (`SavedPromptsPanel.tsx`).
+- **How it works:** `code_generator.py` deterministically renders Pandas code from `QueryPlan` (zero `eval()`/`exec()`); `workflow_engine.py` executes up to 10 allowlisted steps sequentially with prerequisite checks (`skipped` / `requires_approval` / `failed`), saving runs and prompts in SQLite `chat_store.py` isolated by `owner_id`.

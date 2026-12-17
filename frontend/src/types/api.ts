@@ -200,10 +200,67 @@ export interface QueryResponse {
   clarification_options: string[];
   workflow_steps?: { tool: string; status: string; detail: string }[];
   provenance?: Record<string, unknown>;
+  engine_used?: 'duckdb' | 'pandas' | 'hybrid';
+  python_code?: string | null;
+  python_code_label?: string | null;
+  query_plan?: Record<string, unknown> | null;
   cache_hit?: boolean;
   llm_called: boolean;
   tokens_used: number;
   execution_ms: number;
+}
+
+export interface WorkflowStepDef {
+  type: string;
+  config: Record<string, unknown>;
+}
+
+export interface WorkflowDef {
+  workflow_id: string;
+  name: string;
+  description: string;
+  required_capabilities?: string[];
+  steps: WorkflowStepDef[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface WorkflowStepTrace {
+  step_number: number;
+  tool_name: string;
+  status: 'pending' | 'running' | 'completed' | 'failed' | 'skipped' | 'requires_approval';
+  engine: string;
+  duration_ms: number;
+  summary: string;
+  error?: string | null;
+}
+
+export interface WorkflowRunResult {
+  run_id: string;
+  workflow_id?: string;
+  workflow_name: string;
+  dataset_id?: string;
+  dataset_filename?: string;
+  status: string;
+  trace: WorkflowStepTrace[];
+  charts?: ChartResponse[];
+  tables?: { title: string; columns: string[]; rows: Record<string, unknown>[] }[];
+  findings?: string[];
+  summary: string;
+  report_ready?: boolean;
+  llm_calls: number;
+  tokens_used: number;
+  duration_ms: number;
+  created_at?: string;
+}
+
+export interface SavedPromptRecord {
+  prompt_id: string;
+  title: string;
+  prompt_text: string;
+  category: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface ChatMessage {

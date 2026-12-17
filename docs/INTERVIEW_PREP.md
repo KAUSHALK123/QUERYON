@@ -735,3 +735,26 @@ flowchart LR
 - **Authorization ("What are you allowed to do?"):** Happens strictly on the **FastAPI backend** (`backend/app/auth.py`), never in browser `localStorage`. Even if someone edits frontend state, FastAPI checks their SQLite `users.role` and `dataset_grants` before allowing uploads, deletions, cleaning, or `/api/admin/*`.
 - **Dataset Isolation:** Every uploaded dataset is stored under `user.user_id`. A `Viewer` cannot see any dataset unless an owner explicitly shares read access (`POST /api/datasets/{id}/grants`), and even an `Admin` does not automatically bypass private dataset ownership.
 - **Why Actual DOM Testing Is Necessary:** Backend `pytest` proves SQL math, JWT verification, and `401`/`403` RBAC rules, while live browser DOM testing verifies real CSS layout, scroll behavior, React state transitions, and chart rendering.
+
+
+---
+
+# Advanced Analytical Tools, Reproducible Code & Workflow Studio
+
+## 1. Technologies & Functions Used
+
+| Feature | Library / Technology | Actual Function / File | How it works | Why we use it |
+|---|---|---|---|---|
+| **DuckDB SQL Execution** | `duckdb` + `pydantic` | `compile_plan_to_sql()` (`sql_builder.py`), `execute_query_plan()` (`query_executor.py`) | Compiles validated `QueryPlan` into parameterized `SELECT` SQL with quoted identifiers and runs in-memory on the active DataFrame. | Fast columnar aggregations with zero arbitrary SQL or Python injection. |
+| **Equivalent Python Code** | Python template generator | `generate_equivalent_pandas_code()` (`code_generator.py`) + `CodeInspector.tsx` | Deterministically translates the validated `QueryPlan` into readable Pandas code labeled *"Equivalent Python code — generated for reproducibility"*. | Meets SQL/Pandas reproducibility without needing an unsafe `eval()`/`exec()` sandbox. |
+| **Workflow Execution Engine** | `FastAPI` + `Pandas` + `DuckDB` | `execute_workflow_steps()` (`workflow_engine.py`) | Runs up to 10 approved steps sequentially (`profile_dataset`, `check_quality`, `detect_anomalies`, `calculate_kpis`, `time_trend`, `cleaning_preview`, etc.) and records real step timings & statuses. | Makes multi-step analytics discoverable, deterministic (`0` LLM calls), and auditable. |
+| **Workflow & Prompt Persistence** | `sqlite3` | `create_workflow()`, `record_workflow_run()`, `create_saved_prompt()` (`chat_store.py`) | Stores custom workflows, execution traces, and saved prompts keyed by `owner_id` (`user_id`). | Simple, zero-overhead local persistence with strict user isolation. |
+| **Conversation Tree & Centered Chat** | `React` + `Tailwind CSS` | `WorkspacePage.tsx` (`groupedChats`), `CentralChatWorkspace.tsx` (`max-w-[920px]`) | Groups real saved conversations by `Today` / `Yesterday` / `Earlier`, expands user questions, scrolls to `#turn_X`, and keeps chat + composer centered whether the right panel is open or closed. | Matches Julius AI / ChatGPT ergonomics without duplicating navigation. |
+
+## 2. Key Interview Concepts (Beginner-Friendly)
+
+- **Pandas vs DuckDB:** **Pandas** loads tabular data into Python memory for cleaning, profiling, IQR quantiles, and correlations; **DuckDB** runs vectorized SQL `GROUP BY` / `SUM` / `AVG` / `ORDER BY` queries directly over that DataFrame.
+- **AI Processing Mode vs Analytical Engine:** **AI Mode** (`Local` / `Smart` / `Deep`) decides *how the question is understood* (rules vs LLM fallback vs multi-step). **Analytical Engine** (`DuckDB` vs `Pandas`) decides *how the numbers are computed*.
+- **Why We Never Execute Arbitrary Python (`eval`/`exec`):** Executing LLM-generated Python directly risks arbitrary file deletion, credential theft, and infinite loops. Instead, QUERYON executes validated `QueryPlan`s and emits read-only equivalent Pandas code for transparency.
+- **Deterministic Workflows vs Agentic Workflows:** Deterministic workflows (`Workflow Studio`) run an explicit ordered list of approved steps (`0` LLM calls); agentic workflows (`Deep` mode) let the planner choose bounded tools dynamically.
+- **Error Handling & Cost Optimization:** If a dataset has no date column, `time_trend` is honestly marked `skipped`; if a step fails, dependent steps stop and the exact error is recorded. Profiling, quality checks, IQR anomalies, SQL/Python generation, and prebuilt workflows all run with `0` external LLM calls.

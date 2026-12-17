@@ -7,6 +7,7 @@ from app.routes.auth_admin import router as auth_admin_router
 from app.routes.chats import router as chats_router
 from app.routes.datasets import router as datasets_router
 from app.routes.pins import router as pins_router
+from app.routes.workflows_prompts import router as workflows_prompts_router
 
 app = FastAPI(
     title="QUERYON — AI-Powered Data Analyst API (Phase 4)",
@@ -26,6 +27,7 @@ app.include_router(auth_admin_router)
 app.include_router(datasets_router)
 app.include_router(chats_router)
 app.include_router(pins_router)
+app.include_router(workflows_prompts_router)
 
 
 @app.get("/api/health")

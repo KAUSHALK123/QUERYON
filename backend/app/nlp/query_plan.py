@@ -122,6 +122,10 @@ class QueryResponse(BaseModel):
     clarification_options: list[str] = Field(default_factory=list)
     workflow_steps: list[dict[str, str]] = Field(default_factory=list)
     provenance: dict[str, Any] = Field(default_factory=dict)
+    engine_used: Literal["duckdb", "pandas", "hybrid"] = "duckdb"
+    python_code: Optional[str] = None
+    python_code_label: Optional[str] = None
+    query_plan: Optional[dict[str, Any]] = None
     cache_hit: bool = False
     llm_called: bool = False
     tokens_used: int = 0

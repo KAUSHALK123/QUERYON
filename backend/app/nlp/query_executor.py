@@ -9,6 +9,7 @@ import pandas as pd
 
 from app.models import ChartResponse, DatasetProfile
 from app.nlp.answer_builder import build_natural_answer
+from app.nlp.code_generator import generate_equivalent_pandas_code
 from app.nlp.query_plan import ChartContext, QueryPlan, QueryResponse
 from app.nlp.sql_builder import compile_plan_to_sql
 from app.services.analytics import build_adaptive_dashboard, compute_correlation_matrix
@@ -533,6 +534,7 @@ def execute_query_plan(
         "execution_ms": elapsed_ms,
     }
 
+    py_code, py_label = generate_equivalent_pandas_code(plan, profile, scope=scope)
     return QueryResponse(
         dataset_id=profile.dataset_id,
         filename=profile.filename,
@@ -550,6 +552,10 @@ def execute_query_plan(
         data_quality_warnings=warnings,
         assumptions=assumptions,
         provenance=provenance,
+        engine_used="duckdb",
+        python_code=py_code,
+        python_code_label=py_label,
+        query_plan=plan.model_dump(exclude_none=True),
         llm_called=llm_called,
         tokens_used=tokens_used,
         execution_ms=elapsed_ms,
