@@ -25,8 +25,10 @@
 - [x] **S01 / M06:** Data Quality Checks & IQR Anomaly Detection with Explanations (`TESTED`)
 
 ## Phase 3: Testing & Assignment Polish
-- [x] Add 3 sample CSV datasets to `sample_data/` (`sales_data.csv`, `student_performance.csv`, `healthcare_visits.csv`)
-- [x] Full backend pytest suite passing (`28/28` across `test_phase1.py`–`test_phase4.py`) + 30-question NLP benchmark (`30/30`)
+- [x] Add 3 sample CSV datasets to `sample_data/` (`sales_data.csv`, `student_performance.csv`, `healthcare_visits.csv`) and validate external UCI Online Retail (`50,000 × 8`) & UCI Bike Sharing (`17,379 × 17`) in `real_world_data/`
+- [x] Streamline UI (`FloatingNavigation.tsx` + sticky bottom-right `FloatingAssistant.tsx`, 1 chat per `dataset_id`) & add cached `DatasetIntelligenceProfile` (`services/intelligence.py`)
+- [x] Full backend pytest suite passing (`35/35` across `test_phase1.py`–`test_phase6_realworld.py`) + 30-question NLP benchmark (`30/30`) + 23 real-world UCI queries
 - [x] Frontend TypeScript & Vite production build passing + Docker files + `README.md` finalized
-- [x] Complete `docs/INTERVIEW_PREP.md` (Phases 1–5) and `docs/FEATURE_AUDIT.md`
-- [ ] Manual UI screenshots & 10–30s demo video recording (user action)
+- [x] Complete `docs/INTERVIEW_PREP.md` (Phases 1–6) and `docs/FEATURE_AUDIT.md`
+- [ ] Manual UI screenshots & 10–30s demo video recording (user action; Chrome `DevToolsActivePort` unavailable)
+- [ ] Live LLM API test in `.env` with `LLM_API_KEY` (user credential required)

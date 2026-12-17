@@ -31,6 +31,7 @@ import {
 import { createPin, generateChart } from '../services/api';
 import type {
   AggregationType,
+  ChartContext,
   ChartResponse,
   ChartType,
   DatasetProfile,
@@ -42,6 +43,7 @@ interface ChartStudioProps {
   profile: DatasetProfile;
   sharedFilter?: { column: string; value: string } | null;
   onApplySharedFilter?: (filter: { column: string; value: string } | null) => void;
+  onChartContextChange?: (ctx: ChartContext | null) => void;
   onPinned?: (msg: string) => void;
 }
 
@@ -58,6 +60,7 @@ export function ChartStudio({
   profile,
   sharedFilter,
   onApplySharedFilter,
+  onChartContextChange,
   onPinned,
 }: ChartStudioProps) {
   const defaultX =
@@ -140,11 +143,24 @@ export function ChartStudio({
       filter_value: filterValue || undefined,
     })
       .then((res) => {
-        if (active) setChartData(res);
+        if (active) {
+          setChartData(res);
+          onChartContextChange?.({
+            chart_type: res.chart_type,
+            x_column: xColumn,
+            y_column: yColumn || null,
+            aggregation: res.aggregation,
+            title: res.title,
+            filter_column: filterColumn || null,
+            filter_value: filterValue || null,
+            data: res.data,
+          });
+        }
       })
       .catch((err) => {
         if (active) {
           setChartData(null);
+          onChartContextChange?.(null);
           setError(err instanceof Error ? err.message : 'Chart configuration invalid.');
         }
       })

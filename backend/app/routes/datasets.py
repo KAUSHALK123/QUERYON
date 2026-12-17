@@ -7,6 +7,7 @@ from fastapi import APIRouter, File, Header, HTTPException, Query, UploadFile
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
+from app.chat_store import chat_store
 from app.config import PROJECT_ROOT
 from app.logging_config import log_event
 from app.models import (
@@ -35,6 +36,11 @@ from app.services.csv_validator import CSVValidationError, validate_and_parse_cs
 from app.services.data_quality import evaluate_data_quality
 from app.services.exporter import generate_html_report
 from app.services.insights import generate_dataset_insights
+from app.services.intelligence import (
+    DatasetIntelligenceProfile,
+    build_dataset_intelligence,
+    intelligence_cache,
+)
 from app.services.joiner import JoinValidationError, join_dataframes
 from app.services.profiler import profile_dataframe
 from app.session_store import new_dataset_id, session_store, utc_now_iso
@@ -80,6 +86,10 @@ async def upload_csv_files(
                 df=df,
                 profile=profile,
             )
+            try:
+                build_dataset_intelligence(df, profile, session_id=session_id, version=1)
+            except Exception:
+                pass
             uploaded.append(profile)
         except (CSVValidationError, ValueError) as exc:
             errors.append({"filename": filename, "error": str(exc)})
@@ -144,6 +154,10 @@ def load_sample_dataset(
             df=df,
             profile=profile,
         )
+        try:
+            build_dataset_intelligence(df, profile, session_id=session_id, version=1)
+        except Exception:
+            pass
         return profile
     except (CSVValidationError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -265,6 +279,7 @@ def delete_dataset(
     try:
         session_store.delete_dataset(session_id, dataset_id)
         query_cache.invalidate_dataset(session_id, dataset_id)
+        intelligence_cache.invalidate(session_id, dataset_id)
         log_event("dataset_deleted", dataset_id=dataset_id)
         return {"status": "deleted", "dataset_id": dataset_id}
     except KeyError as exc:
@@ -384,12 +399,58 @@ def clean_dataset_workspace(
             profile=profile,
         )
         query_cache.invalidate_dataset(session_id, dataset_id)
+        intelligence_cache.invalidate(session_id, dataset_id)
         log_event("dataset_cleaned", source_id=dataset_id, new_id=new_id)
         return {"preview_only": False, "summary": summary, "dataset": profile}
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/{dataset_id}/intelligence", response_model=DatasetIntelligenceProfile)
+def get_dataset_intelligence(
+    dataset_id: str,
+    x_session_id: Optional[str] = Header(default=None),
+) -> DatasetIntelligenceProfile:
+    session_id = _require_session(x_session_id)
+    try:
+        entry = session_store.get_dataset(session_id, dataset_id)
+        return build_dataset_intelligence(
+            entry.df, entry.profile, session_id=session_id, version=entry.version
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/{dataset_id}/conversation")
+def get_dataset_conversation(
+    dataset_id: str,
+    x_session_id: Optional[str] = Header(default=None),
+) -> dict[str, Any]:
+    session_id = _require_session(x_session_id)
+    try:
+        entry = session_store.get_dataset(session_id, dataset_id)
+        chat = chat_store.get_or_create_dataset_chat(
+            session_id, entry.dataset_id, entry.filename
+        )
+        return {**chat, "dataset_available": True}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.delete("/{dataset_id}/conversation")
+def clear_dataset_conversation(
+    dataset_id: str,
+    x_session_id: Optional[str] = Header(default=None),
+) -> dict[str, Any]:
+    session_id = _require_session(x_session_id)
+    try:
+        entry = session_store.get_dataset(session_id, dataset_id)
+        cleared = chat_store.clear_dataset_conversation(session_id, entry.dataset_id)
+        return {**cleared, "dataset_available": True}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.get("/{dataset_id}/suggestions", response_model=list[str])
@@ -400,7 +461,10 @@ def get_dataset_suggestions(
     session_id = _require_session(x_session_id)
     try:
         entry = session_store.get_dataset(session_id, dataset_id)
-        return generate_starter_questions(entry.profile)
+        intel = build_dataset_intelligence(
+            entry.df, entry.profile, session_id=session_id, version=entry.version
+        )
+        return intel.suggested_questions or generate_starter_questions(entry.profile)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
@@ -436,7 +500,9 @@ def query_dataset_nl(
             chat_id=request.chat_id,
             scope=request.scope,
             selected_row_indices=request.selected_row_indices,
+            selected_columns=request.selected_columns,
             active_filters=request.active_filters,
+            chart_context=request.chart_context,
             dataset_version=entry.version,
         )
     except KeyError as exc:

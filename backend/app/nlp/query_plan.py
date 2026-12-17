@@ -10,6 +10,12 @@ AnalysisType = Literal[
     "top_n",
     "trend",
     "summary",
+    "dataset_description",
+    "important_metrics",
+    "chart_explanation",
+    "correlation",
+    "conceptual_help",
+    "out_of_scope",
     "missing_values",
     "duplicates",
     "anomalies",
@@ -43,9 +49,21 @@ class SortSpec(BaseModel):
     direction: Literal["asc", "desc"] = "desc"
 
 
+class ChartContext(BaseModel):
+    chart_type: ChartType
+    x_column: str
+    y_column: Optional[str] = None
+    aggregation: Optional[str] = None
+    title: Optional[str] = None
+    filter_column: Optional[str] = None
+    filter_value: Optional[str] = None
+    data: list[dict[str, Any]] = Field(default_factory=list)
+
+
 class QueryPlan(BaseModel):
     analysis_type: AnalysisType
     metric: Optional[str] = None
+    derived_multiply: Optional[tuple[str, str]] = None
     aggregation: Optional[AggregationOp] = None
     group_by: list[str] = Field(default_factory=list)
     filters: list[FilterSpec] = Field(default_factory=list)
@@ -54,6 +72,7 @@ class QueryPlan(BaseModel):
     date_bucket: Optional[Literal["month"]] = None
     date_column: Optional[str] = None
     chart_type: Optional[ChartType] = None
+    correlation_columns: list[str] = Field(default_factory=list)
     clarification_message: Optional[str] = None
     clarification_options: list[str] = Field(default_factory=list)
     reason: Optional[str] = None
@@ -63,11 +82,12 @@ class QueryRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=500)
     mode: AnalysisMode = "smart"
     chat_id: Optional[str] = None
-    # Phase 4 scope fields (default entire dataset)
+    # Active workspace context
     scope: Literal["entire", "filtered", "selected"] = "entire"
     selected_row_indices: list[int] = Field(default_factory=list)
     selected_columns: list[str] = Field(default_factory=list)
     active_filters: list[FilterSpec] = Field(default_factory=list)
+    chart_context: Optional[ChartContext] = None
 
 
 class LLMUsageSummary(BaseModel):

@@ -32,31 +32,34 @@ DIGI-BACK-assignment/
 │   │   ├── config.py       # Limits, paths, env settings
 │   │   ├── models.py       # Pydantic request/response schemas
 │   │   ├── session_store.py# Session-isolated in-memory dataset store
-│   │   ├── routes/         # Modular API routers
-│   │   └── services/       # csv_validator, profiler, analytics, charts, data_quality, anomaly
+│   │   ├── routes/         # Modular API routers (datasets, chats, pins)
+│   │   ├── nlp/            # Hybrid NLP engine (normalizer, column_matcher, intent_parser, context_resolver, query_plan, query_validator, sql_builder, llm_provider, router, cache, agent_workflow)
+│   │   └── services/       # csv_validator, profiler, analytics, charts, data_quality, anomaly, insights, intelligence, joiner, cleaner, exporter
 │   ├── tests/              # Pytest unit & API tests
 │   └── requirements.txt
 ├── frontend/               # React + TypeScript + Tailwind + Recharts (Ocean Liquid Glass UI)
 │   ├── public/             # ocean-waves.svg wallpaper & queryon-logo.svg favicon
-│   └── src/                # App.tsx, components/, services/api.ts, types/api.ts
+│   └── src/                # Single-workspace App.tsx, FloatingNavigation.tsx, FloatingAssistant.tsx, AnalyticsOverview.tsx, DataExplorer.tsx, ChartStudio.tsx, DataQualityView.tsx, services/api.ts, types/api.ts
 ├── docs/                   # Phase tracking, architecture, FEATURE_AUDIT.md, progress, learning notes
 ├── prd/                    # Original PRD documents
 ├── env.ps1                 # D: drive environment isolation script
 └── README.md
 ```
 
-## 3. Data Flow (Phase 1)
+## 3. Data Flow (Hybrid NLP & Dataset Intelligence)
 
 ```mermaid
 flowchart LR
-    User["User (Browser)"] -->|Upload CSV / Interact| FE["React Frontend"]
-    FE -->|REST JSON / Multipart| API["FastAPI Backend"]
+    User["User (Browser)"] -->|Upload CSV / Ask Sticky Q| FE["React Workspace + FloatingAssistant"]
+    FE -->|"REST JSON / Multipart + X-Session-ID"| API["FastAPI Backend"]
     API -->|Validate & Save| Uploads["data/uploads/"]
-    API -->|Store per Session| Store["Session Store"]
-    API -->|Profile & Quality| Pandas["Pandas Engine"]
-    API -->|Aggregations & Charts| DuckDB["DuckDB / Pandas"]
-    API -->|IQR Outliers| Anomaly["Anomaly Detector"]
-    API -->|JSON Response| FE
+    API -->|Store per Session| Store["SessionStore"]
+    API -->|Profile + Cache Intelligence| Intel["DatasetIntelligenceProfile (Pandas + DuckDB)"]
+    API -->|1 Chat per dataset_id| ChatDB["SQLite (data/db/queryon.db)"]
+    FE -->|Ask Question + ChartContext + Scope| Router["Hybrid NLP Router (Context Resolver -> Rules/RapidFuzz -> LLM Fallback)"]
+    Router -->|Validated QueryPlan| SQL["Parameterized DuckDB SQL"]
+    SQL --> DuckDB["DuckDB (:memory:) + Pandas"]
+    DuckDB -->|Grounded Evidence + Chart + Provenance| FE
 ```
 
 ## 4. Key Engineering Decisions

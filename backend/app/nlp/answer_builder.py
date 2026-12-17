@@ -21,6 +21,15 @@ def build_natural_answer(
 ) -> tuple[str, list[str]]:
     """Generate a factual, template-based answer and list of assumptions."""
     assumptions: list[str] = []
+    metric_label = (
+        f"{plan.derived_multiply[0]} * {plan.derived_multiply[1]}"
+        if plan.derived_multiply
+        else (plan.metric or "rows")
+    )
+    if plan.derived_multiply:
+        assumptions.append(
+            f"Calculated derived metric as {plan.derived_multiply[0]} × {plan.derived_multiply[1]} (includes negative values/returns if present)."
+        )
 
     if not rows:
         return "No matching rows were found for this query.", assumptions
@@ -28,7 +37,6 @@ def build_natural_answer(
     if plan.analysis_type == "trend":
         first = rows[0]
         last = rows[-1]
-        metric_label = plan.metric or "value"
         ans = (
             f"Monthly {plan.aggregation or 'sum'} of {metric_label} spans {len(rows)} period(s) "
             f"from {first.get('period')} ({_fmt_num(first.get('aggregated_value'))}) "
@@ -39,7 +47,6 @@ def build_natural_answer(
 
     if plan.group_by:
         g_col = plan.group_by[0]
-        metric_label = plan.metric or "rows"
         agg_label = plan.aggregation or "sum"
         top = rows[0]
         top_val = _fmt_num(top.get("aggregated_value"))
@@ -54,8 +61,8 @@ def build_natural_answer(
     # Scalar aggregation
     val = _fmt_num(rows[0].get("aggregated_value"))
     agg_label = plan.aggregation or "count"
-    if plan.metric:
-        ans = f"The {agg_label} of {plan.metric} is {val}."
+    if plan.metric or plan.derived_multiply:
+        ans = f"The {agg_label} of {metric_label} is {val}."
     else:
         ans = f"Total matching records: {val}."
     return ans, assumptions

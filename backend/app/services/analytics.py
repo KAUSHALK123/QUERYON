@@ -18,6 +18,53 @@ from app.models import (
 )
 
 
+_DISCRETE_CODE_COLS = {
+    "yr", "mnth", "holiday", "workingday", "season", "weathersit", "hr", "weekday", "year", "month"
+}
+_PRIMARY_METRIC_PRIORITY = (
+    "cnt", "revenue", "sales", "profit", "total_sales", "marks", "bill_amount",
+    "quantity", "amount", "registered", "casual", "unitprice", "temp", "units_sold",
+)
+_ID_LIKE_CATS = {
+    "invoiceno", "invoice_no", "stockcode", "stock_code", "order_id", "transaction_id", "customer_id"
+}
+
+
+def rank_numeric_metrics(profile: DatasetProfile) -> list[str]:
+    """Rank numeric columns so primary business metrics precede discrete codes/IDs."""
+    preferred: list[str] = []
+    regular: list[str] = []
+    secondary: list[str] = []
+    priority_map = {name: idx for idx, name in enumerate(_PRIMARY_METRIC_PRIORITY)}
+    for col in profile.numeric_columns:
+        low = col.lower()
+        if low in priority_map:
+            preferred.append(col)
+        elif low in _DISCRETE_CODE_COLS or low.endswith("id") or low.endswith("_id"):
+            secondary.append(col)
+        else:
+            regular.append(col)
+    preferred.sort(key=lambda c: priority_map[c.lower()])
+    return preferred + regular + secondary
+
+
+def rank_categorical_dimensions(profile: DatasetProfile) -> list[str]:
+    """Rank categorical columns so meaningful groupings precede high-cardinality ID strings."""
+    primary: list[str] = []
+    fallback: list[str] = []
+    threshold = max(200, int(profile.row_count * 0.4)) if profile.row_count > 50 else 1000
+    for c_name in profile.categorical_columns:
+        c_prof = next((c for c in profile.columns if c.name == c_name), None)
+        low = c_name.lower()
+        if low in _ID_LIKE_CATS or (c_prof and c_prof.unique_count > threshold):
+            fallback.append(c_name)
+        else:
+            primary.append(c_name)
+    # Prefer concise geographical/segment columns like Country ahead of free-text Description when both exist
+    primary.sort(key=lambda c: (0 if c.lower() in ("country", "region", "category", "department", "subject") else 1))
+    return primary + fallback
+
+
 def _quote_ident(name: str) -> str:
     return '"' + name.replace('"', '""') + '"'
 
@@ -112,12 +159,13 @@ def build_adaptive_dashboard(df: pd.DataFrame, profile: DatasetProfile) -> Dashb
 
     numeric_summaries = [c for c in profile.columns if c.semantic_type == "numeric"]
 
-    # Add up to 2 adaptive numeric KPI cards using DuckDB
-    if profile.numeric_columns:
+    # Add up to 2 adaptive numeric KPI cards using DuckDB (prioritizing true business metrics)
+    ranked_metrics = rank_numeric_metrics(profile)
+    if ranked_metrics:
         con = duckdb.connect(database=":memory:")
         try:
             con.register("dataset", df)
-            for num_col in profile.numeric_columns[:2]:
+            for num_col in ranked_metrics[:2]:
                 q_col = _quote_ident(num_col)
                 row = con.execute(
                     f"SELECT SUM({q_col}) AS total_val, AVG({q_col}) AS avg_val FROM dataset WHERE {q_col} IS NOT NULL"
@@ -140,7 +188,7 @@ def build_adaptive_dashboard(df: pd.DataFrame, profile: DatasetProfile) -> Dashb
     con = duckdb.connect(database=":memory:")
     try:
         con.register("dataset", df)
-        for cat_col in profile.categorical_columns[:3]:
+        for cat_col in rank_categorical_dimensions(profile)[:3]:
             q_col = _quote_ident(cat_col)
             col_prof = next(c for c in profile.columns if c.name == cat_col)
             rows = con.execute(
@@ -168,9 +216,9 @@ def build_adaptive_dashboard(df: pd.DataFrame, profile: DatasetProfile) -> Dashb
 
     # Time trends (only when a valid datetime column and numeric column exist)
     time_trends: list[TimeTrend] = []
-    if profile.datetime_columns and profile.numeric_columns:
+    if profile.datetime_columns and ranked_metrics:
         date_col = profile.datetime_columns[0]
-        metric_col = profile.numeric_columns[0]
+        metric_col = ranked_metrics[0]
         temp_df = df[[date_col, metric_col]].copy()
         temp_df[date_col] = pd.to_datetime(temp_df[date_col], errors="coerce", format="mixed")
         temp_df = temp_df.dropna(subset=[date_col, metric_col])

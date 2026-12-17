@@ -45,13 +45,18 @@ def compile_plan_to_sql(
     if plan.analysis_type == "trend" or plan.date_bucket == "month":
         date_col = plan.date_column or profile.datetime_columns[0]
         q_date = quote_ident(date_col)
-        q_metric = quote_ident(plan.metric) if plan.metric else "*"
         agg_fn = _AGG_SQL.get(plan.aggregation or "sum", "SUM")
-        agg_expr = f"{agg_fn}({q_metric})"
+        if plan.derived_multiply:
+            c_a, c_b = quote_ident(plan.derived_multiply[0]), quote_ident(plan.derived_multiply[1])
+            agg_expr = f"{agg_fn}({c_a} * {c_b})"
+            where_clauses.append(f"{c_a} IS NOT NULL AND {c_b} IS NOT NULL")
+        else:
+            q_metric = quote_ident(plan.metric) if plan.metric else "*"
+            agg_expr = f"{agg_fn}({q_metric})"
+            if plan.metric:
+                where_clauses.append(f"{q_metric} IS NOT NULL")
 
         where_clauses.append(f"TRY_CAST({q_date} AS TIMESTAMP) IS NOT NULL")
-        if plan.metric:
-            where_clauses.append(f"{q_metric} IS NOT NULL")
         where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
 
         sql = (
@@ -64,7 +69,12 @@ def compile_plan_to_sql(
 
     # Standard aggregation / group-by / top-N
     agg = plan.aggregation or "count"
-    if agg == "count" and not plan.metric:
+    if plan.derived_multiply:
+        c_a, c_b = quote_ident(plan.derived_multiply[0]), quote_ident(plan.derived_multiply[1])
+        agg_fn = _AGG_SQL.get(agg, "SUM")
+        agg_expr = f"{agg_fn}({c_a} * {c_b}) AS aggregated_value"
+        where_clauses.append(f"{c_a} IS NOT NULL AND {c_b} IS NOT NULL")
+    elif agg == "count" and not plan.metric:
         agg_expr = "COUNT(*) AS aggregated_value"
     elif agg == "distinct_count" and plan.metric:
         q_metric = quote_ident(plan.metric)

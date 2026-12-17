@@ -20,8 +20,16 @@ from app.nlp.intent_parser import parse_deterministic_intent
 from app.nlp.llm_provider import LLMPlannerProtocol, LLMUnavailableError, OpenAILLMPlanner
 from app.nlp.normalizer import normalize_question
 from app.nlp.query_executor import execute_query_plan
-from app.nlp.query_plan import AnalysisMode, FilterSpec, LLMUsageSummary, QueryPlan, QueryResponse
+from app.nlp.query_plan import (
+    AnalysisMode,
+    ChartContext,
+    FilterSpec,
+    LLMUsageSummary,
+    QueryPlan,
+    QueryResponse,
+)
 from app.nlp.query_validator import PlanValidationError, validate_query_plan
+from app.services.intelligence import build_dataset_intelligence
 
 
 class LLMUsageTracker:
@@ -127,6 +135,7 @@ def _apply_scope_to_dataframe(
     profile: DatasetProfile,
     scope: str,
     selected_row_indices: list[int],
+    selected_columns: list[str],
     active_filters: list[FilterSpec],
 ) -> tuple[pd.DataFrame, str]:
     """Apply explicit user scope ('entire', 'filtered', or 'selected') before analysis."""
@@ -147,6 +156,11 @@ def _apply_scope_to_dataframe(
         working = df.iloc[valid_idx]
         scope_label = f"selected ({len(working)} rows)"
 
+    if selected_columns:
+        valid_cols = [c for c in selected_columns if c in working.columns]
+        if valid_cols:
+            scope_label = f"{scope_label}, cols: {', '.join(valid_cols)}"
+
     return working, scope_label
 
 
@@ -160,7 +174,9 @@ def answer_question(
     chat_id: Optional[str] = None,
     scope: str = "entire",
     selected_row_indices: Optional[list[int]] = None,
+    selected_columns: Optional[list[str]] = None,
     active_filters: Optional[list[FilterSpec]] = None,
+    chart_context: Optional[ChartContext] = None,
     dataset_version: int = 1,
 ) -> QueryResponse:
     """Route question through cache, context memory, deterministic NLP, controlled workflows, or LLM fallback."""
@@ -169,6 +185,7 @@ def answer_question(
         profile,
         scope=scope,
         selected_row_indices=selected_row_indices or [],
+        selected_columns=selected_columns or [],
         active_filters=active_filters or [],
     )
     if scoped_df.empty:
@@ -185,18 +202,37 @@ def answer_question(
 
     nq = normalize_question(question)
     lower = nq.lower
-    has_pronoun = bool(re.search(r"\b(it|its|that|those|them|this)\b", lower))
+    has_pronoun = bool(re.search(r"\b(it|its|that|those|them)\b", lower))
 
-    # Cache lookup (skip pronoun follow-ups and explicit test-double injections)
+    # Resolve dataset-specific conversation automatically when session_id is present
+    active_chat_id = chat_id
+    ctx = AnalyticalContext(dataset_id=profile.dataset_id)
+    if session_id:
+        try:
+            if active_chat_id:
+                chat = chat_store.get_chat(session_id, active_chat_id)
+            else:
+                chat = chat_store.get_or_create_dataset_chat(
+                    session_id, profile.dataset_id, profile.filename
+                )
+                active_chat_id = chat["chat_id"]
+            ctx = AnalyticalContext.from_dict(
+                chat.get("analytical_context", {}), profile.dataset_id
+            )
+        except KeyError:
+            pass
+
+    # Cache lookup (skip pronoun follow-ups, chart explanations, and explicit test-double injections)
+    is_chart_q = "chart" in lower or "graph" in lower or "bar" in lower or "spike" in lower
     cache_key: Optional[str] = None
-    if not has_pronoun and llm_provider is None:
+    if not has_pronoun and not is_chart_q and llm_provider is None:
         cache_key = query_cache.make_key(
             session_id=session_id or "default",
             dataset_id=profile.dataset_id,
             dataset_version=dataset_version,
             question=question,
             mode=mode,
-            scope=scope,
+            scope=scope_label,
             selected_rows=selected_row_indices or [],
             active_filters=[f.model_dump() for f in (active_filters or [])],
         )
@@ -204,29 +240,18 @@ def answer_question(
         if cached is not None:
             usage_tracker.record(route=cached.route, llm_called=False, cache_hit=True)
             log_event("query_cache_hit", dataset_id=profile.dataset_id, mode=mode, route=cached.route)
-            if session_id and chat_id:
+            if session_id and active_chat_id:
                 try:
                     chat_store.append_exchange(
                         session_id=session_id,
-                        chat_id=chat_id,
+                        chat_id=active_chat_id,
                         user_question=question,
                         assistant_response=cached.model_dump(),
-                        analytical_context={"dataset_id": profile.dataset_id},
+                        analytical_context=ctx.model_dump(),
                     )
                 except KeyError:
                     pass
             return cached
-
-    # Load per-chat analytical context if chat_id provided
-    ctx = AnalyticalContext(dataset_id=profile.dataset_id)
-    if session_id and chat_id:
-        try:
-            chat = chat_store.get_chat(session_id, chat_id)
-            ctx = AnalyticalContext.from_dict(
-                chat.get("analytical_context", {}), profile.dataset_id
-            )
-        except KeyError:
-            pass
 
     def _finalize(resp: QueryResponse, executed_plan: Optional[QueryPlan] = None) -> QueryResponse:
         nonlocal ctx
@@ -242,11 +267,11 @@ def answer_question(
         )
         if executed_plan is not None:
             ctx = update_context_from_result(ctx, executed_plan, resp.rows)
-        if session_id and chat_id:
+        if session_id and active_chat_id:
             try:
                 chat_store.append_exchange(
                     session_id=session_id,
-                    chat_id=chat_id,
+                    chat_id=active_chat_id,
                     user_question=question,
                     assistant_response=resp.model_dump(),
                     analytical_context=ctx.model_dump(),
@@ -261,7 +286,7 @@ def answer_question(
         or any(k in lower for k in ("health check", "business performance", "complete report", "generate report"))
         or lower.startswith("why ")
     )
-    if is_workflow_trigger:
+    if is_workflow_trigger and not is_chart_q:
         resp = run_controlled_workflow(
             scoped_df,
             profile,
@@ -277,13 +302,24 @@ def answer_question(
         )
         return _finalize(resp)
 
-    # 2. Structured Conversational Memory / Follow-up Resolution
-    followup_plan, followup_handled = resolve_follow_up(nq, profile, ctx)
+    # 2. Structured Conversational Memory & Chart Context Follow-up Resolution
+    followup_plan, followup_handled = resolve_follow_up(
+        nq, profile, ctx, has_chart_context=bool(chart_context and chart_context.data)
+    )
     if followup_handled and followup_plan is not None:
         try:
             validated = validate_query_plan(followup_plan, profile)
             resp = execute_query_plan(
-                scoped_df, profile, question, validated, route="deterministic", mode=mode, scope=scope_label
+                scoped_df,
+                profile,
+                question,
+                validated,
+                route="deterministic",
+                mode=mode,
+                scope=scope_label,
+                session_id=session_id or "default",
+                dataset_version=dataset_version,
+                chart_context=chart_context,
             )
             usage_tracker.record(route=resp.route, llm_called=False)
             return _finalize(resp, validated)
@@ -306,7 +342,16 @@ def answer_question(
         try:
             validated = validate_query_plan(det_plan, profile)
             resp = execute_query_plan(
-                scoped_df, profile, question, validated, route="deterministic", mode=mode, scope=scope_label
+                scoped_df,
+                profile,
+                question,
+                validated,
+                route="deterministic",
+                mode=mode,
+                scope=scope_label,
+                session_id=session_id or "default",
+                dataset_version=dataset_version,
+                chart_context=chart_context,
             )
             usage_tracker.record(route=resp.route, llm_called=False)
             return _finalize(resp, validated)
@@ -341,10 +386,30 @@ def answer_question(
         usage_tracker.record(route="unsupported", llm_called=False)
         return _finalize(resp)
 
-    # 5. Smart Mode LLM Fallback
+    # 5. Smart Mode LLM Fallback with Compact Dataset Intelligence + Active Chart Context
     provider = llm_provider or OpenAILLMPlanner()
+    intel = build_dataset_intelligence(
+        df, profile, session_id=session_id or "default", version=dataset_version
+    )
+    context_lines = [
+        f"Overview: {intel.dataset_overview}",
+        f"Important metrics: {', '.join(intel.important_metrics)}",
+        f"Scope: {scope_label}",
+    ]
+    if chart_context:
+        context_lines.append(
+            f"Active chart: {chart_context.chart_type} ({chart_context.x_column} vs {chart_context.y_column}, {chart_context.aggregation})"
+        )
+    if ctx.last_top_entity:
+        context_lines.append(f"Previous top entity: {ctx.last_top_group_column} = {ctx.last_top_entity}")
+    extra_ctx = "\n".join(context_lines)
+
     try:
-        llm_res = provider.plan_query(nq.original, profile)
+        llm_res = (
+            provider.plan_query(nq.original, profile, extra_context=extra_ctx)
+            if isinstance(provider, OpenAILLMPlanner)
+            else provider.plan_query(nq.original, profile)
+        )
         validated = validate_query_plan(llm_res.plan, profile)
         total_tok = llm_res.prompt_tokens + llm_res.completion_tokens
         resp = execute_query_plan(
@@ -357,6 +422,9 @@ def answer_question(
             tokens_used=total_tok,
             mode=mode,
             scope=scope_label,
+            session_id=session_id or "default",
+            dataset_version=dataset_version,
+            chart_context=chart_context,
         )
         usage_tracker.record(
             route=resp.route,

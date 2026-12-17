@@ -1,5 +1,7 @@
 import {
   AlertTriangle,
+  BarChart3,
+  BrainCircuit,
   Copy,
   Database,
   Download,
@@ -25,6 +27,7 @@ import type {
   AnomalyResponse,
   CorrelationResponse,
   DashboardResponse,
+  DatasetIntelligenceProfile,
   DatasetProfile,
   InsightsResponse,
   LLMUsageSummary,
@@ -38,12 +41,14 @@ interface AnalyticsOverviewProps {
   dashboard: DashboardResponse;
   anomalies: AnomalyResponse;
   insights?: InsightsResponse | null;
+  intelligence?: DatasetIntelligenceProfile | null;
   correlation?: CorrelationResponse | null;
   usage?: LLMUsageSummary | null;
   pins?: PinnedItem[];
   onDeletePin?: (pinId: string) => void;
   sharedFilter?: { column: string; value: string } | null;
   onApplySharedFilter?: (filter: { column: string; value: string } | null) => void;
+  onAskQuestion?: (question: string) => void;
   onNavigateTab: (tab: 'explorer' | 'charts' | 'quality') => void;
 }
 
@@ -52,12 +57,14 @@ export function AnalyticsOverview({
   dashboard,
   anomalies,
   insights,
+  intelligence,
   correlation,
   usage,
   pins = [],
   onDeletePin,
   sharedFilter,
   onApplySharedFilter,
+  onAskQuestion,
   onNavigateTab,
 }: AnalyticsOverviewProps) {
   const primaryTrend = dashboard.time_trends[0] ?? null;
@@ -65,7 +72,7 @@ export function AnalyticsOverview({
 
   return (
     <div className="space-y-5">
-      {/* Shared Cross-Filter & Export Bar */}
+      {/* Primary Action Bar: Chart Studio + Export + Cross-Filter */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           {sharedFilter && (
@@ -80,15 +87,90 @@ export function AnalyticsOverview({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => void downloadHtmlReport(profile.dataset_id, profile.filename)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ocean-deep)] text-[var(--pearl)] px-3.5 py-1.5 text-xs font-semibold hover:opacity-90 cursor-pointer"
-        >
-          <Download className="w-3.5 h-3.5" />
-          Export HTML Report (Print / PDF)
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onNavigateTab('charts')}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ocean-blue)] text-white px-4 py-1.5 text-xs font-semibold hover:opacity-90 cursor-pointer shadow-sm"
+          >
+            <BarChart3 className="w-3.5 h-3.5" />
+            Chart Studio
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void downloadHtmlReport(profile.dataset_id, profile.filename)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ocean-deep)] text-[var(--pearl)] px-3.5 py-1.5 text-xs font-semibold hover:opacity-90 cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export HTML Report
+          </button>
+        </div>
       </div>
+
+      {/* Automatic Dataset Intelligence Overview */}
+      {intelligence && (
+        <GlassPanel variant="glass" className="p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BrainCircuit className="w-4 h-4 text-[var(--ocean-blue)]" />
+              <h2 className="text-sm font-bold text-[var(--text-primary)]">
+                Dataset Intelligence
+              </h2>
+            </div>
+            <span className="rounded-full bg-white/40 dark:bg-black/25 border border-[var(--glass-border)] px-2.5 py-0.5 text-[10px] font-semibold uppercase text-[var(--text-secondary)]">
+              {intelligence.status} · {intelligence.semantic_source.replace('_', ' ')}
+            </span>
+          </div>
+
+          <p className="text-xs text-[var(--text-primary)] leading-relaxed">
+            {intelligence.dataset_overview} <strong>Row unit:</strong> {intelligence.row_meaning}
+          </p>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            {intelligence.analytical_opportunities.length > 0 && (
+              <div className="rounded-xl bg-white/35 dark:bg-black/20 p-3 space-y-1">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                  Analytical Opportunities
+                </div>
+                <ul className="list-disc pl-4 space-y-0.5 text-[var(--text-secondary)]">
+                  {intelligence.analytical_opportunities.map((op, i) => (
+                    <li key={i}>{op}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {intelligence.quality_warnings.length > 0 && (
+              <div className="rounded-xl bg-[var(--amber)]/10 border border-[var(--amber)]/25 p-3 space-y-1">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--amber)]">
+                  Data Quality & Limitations
+                </div>
+                <ul className="list-disc pl-4 space-y-0.5 text-[var(--text-secondary)]">
+                  {intelligence.quality_warnings.map((w, i) => (
+                    <li key={i}>{w}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+
+          {intelligence.suggested_questions.length > 0 && onAskQuestion && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+              <span className="text-[11px] font-bold text-[var(--text-muted)]">Ask Queryon:</span>
+              {intelligence.suggested_questions.map((sq) => (
+                <button
+                  key={sq}
+                  type="button"
+                  onClick={() => onAskQuestion(sq)}
+                  className="rounded-lg border border-[var(--glass-border)] bg-white/45 dark:bg-black/25 hover:bg-[var(--ocean-blue)]/14 px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] cursor-pointer"
+                >
+                  {sq}
+                </button>
+              ))}
+            </div>
+          )}
+        </GlassPanel>
+      )}
       {/* Top Asymmetric Bento Row: Hero Summary + Primary Chart */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         <GlassPanel variant="hero" className="lg:col-span-5 p-6 flex flex-col justify-between gap-5">

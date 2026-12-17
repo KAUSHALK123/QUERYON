@@ -84,6 +84,51 @@ class ChatStore:
             con.commit()
         return self.get_chat(session_id, chat_id)
 
+    def get_or_create_dataset_chat(
+        self,
+        session_id: str,
+        dataset_id: str,
+        dataset_filename: str,
+    ) -> dict[str, Any]:
+        """Return the primary analytical conversation for a specific (session_id, dataset_id)."""
+        with self._lock, self._connect() as con:
+            row = con.execute(
+                """
+                SELECT chat_id, dataset_id, dataset_filename, title, messages_json,
+                       analytical_context_json, created_at, updated_at
+                FROM chats
+                WHERE session_id = ? AND dataset_id = ?
+                ORDER BY updated_at DESC
+                LIMIT 1
+                """,
+                (session_id, dataset_id),
+            ).fetchone()
+        if row is not None:
+            return self._row_to_chat(row)
+        return self.create_chat(
+            session_id=session_id,
+            dataset_id=dataset_id,
+            dataset_filename=dataset_filename,
+            title=f"{dataset_filename} Analysis",
+        )
+
+    def clear_dataset_conversation(
+        self, session_id: str, dataset_id: str
+    ) -> dict[str, Any]:
+        """Clear messages and reset analytical context for a specific dataset conversation."""
+        now = _utc_now()
+        with self._lock, self._connect() as con:
+            con.execute(
+                """
+                UPDATE chats
+                SET messages_json = '[]', analytical_context_json = '{}', updated_at = ?
+                WHERE session_id = ? AND dataset_id = ?
+                """,
+                (now, session_id, dataset_id),
+            )
+            con.commit()
+        return self.get_or_create_dataset_chat(session_id, dataset_id, "")
+
     def list_chats(self, session_id: str) -> list[dict[str, Any]]:
         with self._lock, self._connect() as con:
             rows = con.execute(

@@ -572,3 +572,124 @@ flowchart TB
 8. **How do you keep UI glassmorphism accessible and readable?** Higher opacity (`0.54`) on tables/KPI panels, `#102D38` high-contrast text, reduced-motion media queries, and `@supports` fallbacks.
 9. **What happens if the LLM provider times out?** `OpenAILLMPlanner` enforces a 15-second timeout and 1 retry, raising `LLMUnavailableError` while keeping all deterministic queries and Phase 1 tools fully operational.
 10. **What are you most proud of in QUERYON?** Clean separation between deterministic calculation and AI language planning—resulting in fast (~25 ms), auditable, cost-optimized answers wrapped in a cohesive Liquid Glass workspace.
+
+---
+
+# Phase 6 — UX Streamlining, Dataset Intelligence & Real-World Validation
+
+## 1. Plain-English Walkthrough of Every Recent Fix
+
+### A. Why `"What is this report about?"` previously triggered clarification — and how we fixed it
+- **What went wrong:** In `backend/app/nlp/context_resolver.py`, the follow-up detector checked for `"this"` inside the sentence and assumed `"What is this report about?"` (`5` tokens) was an unclear follow-up pronoun (`"this"`), while `intent_parser.py` only knew how to build SQL aggregation queries (expecting a numeric column and an aggregation like `SUM` or `AVG`).
+- **How we fixed it:**
+  1. `context_resolver.py` now checks `"it"`, `"its"`, `"that"`, `"those"`, `"them"` for follow-up references instead of indiscriminately intercepting `"this report"` / `"this dataset"`, and explicitly routes chart references (`"explain this graph"`, `"explain the current chart"`) to `chart_explanation`.
+  2. `intent_parser.py` adds dedicated deterministic intents for `dataset_description`, `important_metrics`, `chart_explanation`, `correlation`, `conceptual_help` (including column questions like `"What does workingday mean?"`), `derived_multiply` (`Quantity * UnitPrice`), and `out_of_scope` redirects.
+
+### B. Simplified Single-Dataset Workspace & Sticky Bottom-Right `Q` Assistant
+- **What changed:** Removed the redundant left sidebar (`DatasetSidebar.tsx`) and standalone `Ask Queryon` full page (`AssistantPanel.tsx`). Moved dataset switching (`<select>`), dataset deletion, `Add CSV`, workspace tabs (`Overview`, `Data Explorer`, `Data Quality`), contextual `Chart Studio` & `Export`, and theme toggle into the compact top floating bar (`FloatingNavigation.tsx`).
+- **Floating Assistant (`FloatingAssistant.tsx`):** Sits globally at the bottom-right corner with a custom `Q` logo + red accent indicator. Clicking it opens a right-side floating glass drawer without leaving your current dashboard, Explorer table, or Chart Studio chart. Pressing `Escape`, clicking Minimize, clicking Close, or clicking the `Q` button dismisses the drawer without erasing messages.
+- **1 Conversation per Dataset (`chat_store.py`):** Conversations are stored in SQLite (`data/db/queryon.db`) keyed by `(session_id, dataset_id)` — NOT by filename — so switching from `online_retail_50k.csv` to `bike_sharing_hour.csv` and back automatically restores each dataset's independent chat thread and analytical context.
+
+### C. Automatic Dataset Intelligence Profile (`services/intelligence.py`)
+- When a CSV is uploaded or loaded, `build_dataset_intelligence()` runs once using Pandas and DuckDB and caches a compact `DatasetIntelligenceProfile` by `(session_id, dataset_id, dataset_version)`.
+- It separates **verified facts** (row counts, column types, missingness, date ranges, correlations, IQR anomalies) from **inferred semantics** (domain classification like retail line items vs hourly bike rentals, derived metric detection like `Quantity * UnitPrice`, `[0,1]` normalized weather flags, negative returns warnings).
+- Result: Asking `"What is this report about?"` answers in ~`18–36 ms` with **0 LLM calls**, and if a complex query ever falls back to the LLM, only compact intelligence metadata + schema (never raw CSV rows) is included.
+
+### D. Real-World Bugs Uncovered & Fixed by Testing Real UCI Datasets
+Testing against two real public benchmarks immediately caught four subtle engineering flaws that synthetic toy CSVs hid:
+1. **`season` / `yr` ranking ahead of real metrics:** In Bike Sharing (`17,379 × 17`), `season` (integer codes `1–4`) came earlier in column order than `cnt` (total rentals), causing the dashboard/insights to report monthly sums of season codes (`688` to `2,182`)! Fixed via shared `rank_numeric_metrics()` and `rank_categorical_dimensions()` helpers in `analytics.py`.
+2. **`"total number of rentals"`:** Previously matched `"number of"` (`COUNT("cnt") = 17,379` hours) instead of summing rentals (`SUM("cnt") = 3,292,679`). Fixed in `intent_parser.py` so `"total"` + a summation metric maps to `SUM` while `"total number of records"` stays `COUNT(*)`.
+3. **Plural `"quantities"` missing `Quantity`:** RapidFuzz gave `77.8` against a `78.0` threshold, falling back to `COUNT(*)`. Added plural stem normalization + explicit `quantity` / `unitprice` synonyms in `column_matcher.py`.
+4. **`"most important metric over time"` picking `MAX`:** `"most"` in `"most important"` triggered `_MAX_WORDS`, plotting `MAX(cnt)` instead of `SUM(cnt)`. Discarding `"most"` when paired with `"important"` solved trend aggregation cleanly.
+
+---
+
+## 2. User Action -> Component -> Backend -> Output Mapping
+
+| User Action in UI | Frontend File & State | Backend API Endpoint & Service | What Returns & Displays |
+|---|---|---|---|
+| Drop/select CSV (`Add CSV`) | `UploadWorkspace.tsx` (`uploadFiles`) | `POST /api/datasets/upload` -> `csv_validator.py`, `profiler.py`, `intelligence.py` | Validated `DatasetProfile` + cached `DatasetIntelligenceProfile` -> jumps to `Overview` |
+| Open `Overview` | `AnalyticsOverview.tsx` | `GET /{id}/dashboard`, `GET /{id}/intelligence`, `GET /{id}/insights` | Bento KPIs, trends, category distributions, domain overview & clickable starter chips |
+| Switch active dataset | `FloatingNavigation.tsx` | `GET /{id}/dashboard`, `GET /{id}/conversation` | Restores that `dataset_id`'s SQLite chat thread & context automatically |
+| Select rows & columns in Explorer | `DataExplorer.tsx` (`selectedRows`, `selectedCols`) | Passed on `POST /{id}/query` & Chart Studio state | Visible `Scope: selected rows` badge; restricts DuckDB DataFrame slice |
+| Drag columns into `Chart Studio` | `ChartStudio.tsx` (`onChartContextChange`) | `POST /{id}/chart` -> `charts.py` (DuckDB SQL) | Live Recharts SVG + synced `ChartContext` sent to `FloatingAssistant` |
+| Click bottom-right sticky `Q` & ask question | `FloatingAssistant.tsx` | `POST /{id}/query` -> `router.py` -> `context_resolver` / `intent_parser` / `sql_builder` | Grounded answer, chart preview, copyable DuckDB SQL & provenance drawer |
+
+---
+
+## 3. Architecture & Decision Diagrams (Updated)
+
+### Workspace Layout Flow
+```mermaid
+flowchart TB
+    TopBar["Top Bar: Q Logo + Wordmark | Dataset Dropdown | Add CSV | Tabs: Overview, Data Explorer, Data Quality | Chart Studio & Export | Theme"]
+    TopBar --> Main["Main Workspace (Full Width — No Duplicate Sidebar)"]
+    Main --> Overview["Overview (KPIs + Dataset Intelligence + Bento Charts)"]
+    Main --> Explorer["Data Explorer (Row & Column Selection Scope)"]
+    Main --> Quality["Data Quality (Completeness + IQR Anomalies + Cleaning + Correlation)"]
+    Main --> Studio["Chart Studio (Drag-and-Drop Bar/Line/Pie/Scatter)"]
+    StickyQ["Sticky Bottom-Right Q Button + Indicator"] -.->|"Opens Over Any Screen"| Drawer["Floating Assistant Drawer (1 Persistent Chat per dataset_id)"]
+```
+
+### Dataset Intelligence Upload & Caching Lifecycle
+```mermaid
+sequenceDiagram
+    participant U as Browser
+    participant API as FastAPI Upload Route
+    participant P as Pandas Profiler
+    participant D as DuckDB + Analytics/IQR
+    participant C as IntelligenceCache
+    U->>API: POST /api/datasets/upload (X-Session-ID)
+    API->>P: Validate CSV headers/types -> profile_dataframe()
+    API->>D: build_adaptive_dashboard + insights + anomalies + correlation
+    API->>C: Cache DatasetIntelligenceProfile by (session_id, dataset_id, version)
+    API-->>U: Return DatasetProfile (ready for instant Overview & 0-LLM descriptions)
+```
+
+### Hybrid Question Routing Pipeline
+```mermaid
+flowchart TD
+    Q["User Question + ChartContext + Selected Scope"] --> Norm["Normalizer + AnalyticalContext (SQLite)"]
+    Norm --> Follow["Context Resolver (it/that/chart explanation/previous period)"]
+    Follow -->|Resolved| Exec["QueryPlan Validator -> DuckDB SQL / Chart / Intel"]
+    Follow -->|Standalone| Rules["Deterministic Intent Parser + RapidFuzz + Derived Metrics"]
+    Rules -->|Handled Deterministically| Exec
+    Rules -->|"Ambiguous (e.g. two revenue columns)"| Clarify["Ask Specific Clarification"]
+    Rules -->|"Unrecognized & LLM Allowed (Smart/Deep)"| LLM["OpenAI Schema-Only Tool Calling (Blocked if no API Key)"]
+    LLM -->|Validated Plan| Exec
+```
+
+### 1-Chat-per-Dataset Switching & Persistence
+```mermaid
+flowchart LR
+    Switch["Switch Active Dataset in Top Dropdown"] --> Key["Lookup (session_id, dataset_id) in SQLite chat_store"]
+    Key -->|"Dataset A (online_retail_50k.csv)"| ThreadA["Restore Retail Chat History + AnalyticalContext"]
+    Key -->|"Dataset B (bike_sharing_hour.csv)"| ThreadB["Restore Bike Chat History + AnalyticalContext"]
+    Delete["Delete Dataset"] --> Clean["Drop from SessionStore + Invalidate IntelligenceCache & QueryCache"]
+```
+
+---
+
+## 4. Real-World Validation Summary (Verified Numbers)
+
+| Dataset | Rows × Cols | Upload + Profile | Cached Intel | Key Verified Outputs (0 LLM Calls) |
+|---|---|---|---|---|
+| **UCI Online Retail (`online_retail_50k.csv`)** | `50,000 × 8` (`4.28 MB`) | `3,280.7 ms` | `5.1 ms` | `15,996` unique invoices; Top country: UK (`389,003` qty); Top customer value via `SUM(Quantity * UnitPrice)`: `15098.0` (`39,267`); `CustomerID` missing `12,231` (`24.46%`); Chart explained (`United Kingdom` `389,003.00` vs `Belgium` `2,129.00`) |
+| **UCI Bike Sharing (`bike_sharing_hour.csv`)** | `17,379 × 17` (`1.10 MB`) | `1,152.0 ms` | `5.8 ms` | Total rentals `SUM(cnt)` = `3,292,679`; Peak hour `17` (`461.45` avg); Working day avg `193.21` vs non-working `181.41`; Season `3` highest avg (`236.02`); Temp-rental `r = 0.405`; 6-turn contextual chat passed cleanly |
+
+> **Honest Status:** All 35 automated pytest cases (`test_phase1.py`–`test_phase6_realworld.py`) and `tsc && vite build` pass locally. **Live LLM verification remains `BLOCKED`** (`.env` has no `LLM_API_KEY`) and **automated Chrome DevTools screenshots remain `BLOCKED`** (`DevToolsActivePort` not active).
+
+---
+
+## 5. Additional Interview Q&As (UX Redesign, Context Bugs & Real-World Data)
+
+1. **Why did `"What is this report about?"` previously ask for clarification?**
+   `context_resolver.py` saw the word `"this"` in a short query and treated it as a dangling follow-up pronoun while `intent_parser.py` only planned SQL aggregations. Separating `dataset_description` intent and excluding dataset-reference phrases (`"this report"`, `"this dataset"`) from pronoun rewriting fixed it with 0 LLM calls.
+2. **Why cache a `DatasetIntelligenceProfile` at upload time?**
+   So descriptive questions, suggested questions, domain hints (like `[0,1]` normalized weather scales or derived `Quantity * UnitPrice`), and quality caveats are precomputed once and served in ~5 ms instead of repeatedly prompting an LLM or re-scanning 50,000 rows.
+3. **Why key conversations by `(session_id, dataset_id)` rather than filename?**
+   Two uploaded files can share a filename like `sales.csv`. Keying SQLite conversations by `dataset_id` guarantees chat isolation per exact dataset upload.
+4. **What subtle problem did Bike Sharing reveal in metric ranking?**
+   Discrete integer columns (`season`, `yr`, `mnth`, `hr`) appear before `cnt` in column order. Treating them identically to continuous metrics caused dashboards to sum `season` codes over time. Our `rank_numeric_metrics()` prioritizes continuous/count metrics (`cnt`, `Quantity`) ahead of discrete integer codes and IDs.
+5. **How did you validate derived revenue in Online Retail safely without arbitrary Python `eval()`?**
+   Instead of letting an LLM generate free-form expressions, our `QueryPlan` exposes an allowlisted `derived_multiply: (col_a, col_b)` tuple validated against numeric columns in Pydantic (`query_validator.py`) and compiled into `SUM("Quantity" * "UnitPrice")` in DuckDB SQL (`sql_builder.py`).

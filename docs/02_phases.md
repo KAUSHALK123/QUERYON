@@ -19,15 +19,15 @@
 - [x] (`TESTED` build) `AssistantPanel.tsx` + quick floating dock + 19/19 pytest + 10/10 benchmark
 
 ## Phase 3 — Conversational Intelligence & Grounded AI Reasoning
-- **Objective:** Multi-chat SQLite workspaces, structured conversational memory (`it`/`that`/trends/comparisons), grounded insights & "Why underperforming?", anomaly explanations, "How this was calculated" provenance, Local/Smart/Deep modes, and controlled analytical agent workflows.
-- **Estimated Effort:** 3–4 h | **Dependencies:** Phase 2 | **Status:** `TESTED` (Deterministic + SQLite + Mock/Unavailable LLM; Live LLM `BLOCKED` without `LLM_API_KEY`)
-- [ ] (`BLOCKED` — no `LLM_API_KEY` in `.env`) 3.1 Verify live LLM config & grounded interpretation (`llm_provider.py`)
-- [x] (`TESTED`) 3.2 Multiple chat workspaces persisted in SQLite (`data/db/queryon.db`) with `X-Session-ID` ownership (`chat_store.py`, `routes/chats.py`)
-- [x] (`TESTED`) 3.3 Structured conversational memory & follow-up resolution (`context_resolver.py`)
-- [x] (`TESTED`) 3.4–3.6 Automated business insights, grounded diagnostics, and intelligent IQR anomaly explanations (`services/insights.py`, `anomaly.py`)
-- [x] (`TESTED` build) 3.7 Expandable "How this was calculated" provenance panel (`AssistantPanel.tsx`)
+- **Objective:** Floating globally accessible Q assistant, dataset-specific SQLite conversations, Dataset Intelligence Profile + semantic caching, broader intent routing (eliminating false clarifications), chart/dashboard-aware context, grounded reasoning, and controlled workflows.
+- **Estimated Effort:** 3–4 h | **Dependencies:** Phase 2 | **Status:** `TESTED` (Live LLM API `BLOCKED` without `.env` `LLM_API_KEY`; deterministic + mocked fallback verified)
+- [ ] (`BLOCKED` — No `LLM_API_KEY` in `.env`) 3.1 Verify live LLM config & grounded interpretation (`llm_provider.py`)
+- [x] (`TESTED`) 3.2 SQLite persistence (`data/db/queryon.db`) updated for 1 primary conversation per `dataset_id` (`chat_store.py`)
+- [x] (`TESTED`) 3.3–3.4 Automatic Dataset Intelligence Profile, semantic caching & broader intent routing (`intelligence.py`, `context_resolver.py`, `intent_parser.py`)
+- [x] (`TESTED`) 3.5–3.6 Automated business insights, grounded diagnostics, and intelligent IQR anomaly explanations (`services/insights.py`, `anomaly.py`)
+- [x] (`TESTED` build) 3.7 Simplified single-workspace layout + floating bottom-right Q assistant drawer + chart-aware context (`App.tsx`, `FloatingAssistant.tsx`)
 - [x] (`TESTED`) 3.8–3.9 Analysis modes (`local` / `smart` / `deep`) & controlled multi-step agent workflow (`nlp/agent_workflow.py`)
-- [x] (`TESTED`) 3.10 Phase 3 pytest suite (`23/23` total passing), frontend build, docs, `INTERVIEW_PREP.md`, local commit
+- [x] (`TESTED`) 3.10 Regression tests, real-world UCI Online Retail (`50,000 × 8`) & Bike Sharing (`17,379 × 17`) validation, `INTERVIEW_PREP.md`, local commit
 
 ## Phase 4 — Interactive Analytics, Bonus Features & Optimization
 - **Objective:** Power BI-style drag-and-drop Chart Studio, selected rows/columns scope, chart cross-filtering, custom pinned dashboard, multi-file joins, non-destructive data cleaning, HTML/CSV/SQL exports, query caching, LLM usage dashboard, structured logging, correlation analysis, and 30+ question evaluation.
@@ -49,6 +49,15 @@
 - **Objective:** Complete assignment audit, full regression + security tests, UI polish check, production README + demo script + Docker support, `INTERVIEW_PREP.md` Phase 5 section, local commit.
 - **Estimated Effort:** 1–2 h | **Dependencies:** Phases 1–4 | **Status:** `COMPLETED` (Automated tests & submission artifacts ready; live LLM & manual screen recording pending user keys/recording)
 - [x] (`TESTED`) 5.1 Complete PDF requirements audit (`docs/FEATURE_AUDIT.md`)
-- [x] (`TESTED`) 5.2 Run all backend pytest suites (`28/28`), 30-question benchmark (`30/30`), and `tsc && vite build`
+- [x] (`TESTED`) 5.2 Run all backend pytest suites (`35/35`), 30-question benchmark (`30/30`), and `tsc && vite build`
 - [x] (`TESTED`) 5.3–5.4 Finalize `README.md`, `backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml`, `.dockerignore`, and 25s demo recording script
 - [x] (`TESTED`) 5.5 Security review + `INTERVIEW_PREP.md` Phase 5 + local commit
+
+## Phase 6 — UX Streamlining, Dataset Intelligence & Real-World Validation
+- **Objective:** Remove duplicated sidebar (`DatasetSidebar.tsx`) & standalone assistant page (`AssistantPanel.tsx`), unify top bar (`FloatingNavigation.tsx`) + sticky bottom-right `Q` floating assistant (`FloatingAssistant.tsx`), cache per-dataset `DatasetIntelligenceProfile`, eliminate false clarification on descriptive/chart questions, and validate end-to-end against UCI Online Retail (`50,000 × 8`) and UCI Bike Sharing (`17,379 × 17`).
+- **Status:** `COMPLETED` (`35/35` pytest passed; `npm run build` 0 errors; live LLM `BLOCKED` without `.env` key; Chrome DevTools screenshots `BLOCKED` because `DevToolsActivePort` not open)
+- [x] (`TESTED`) Automatic cached `DatasetIntelligenceProfile` + metric/category ranking avoiding discrete ordinal codes (`analytics.py`, `insights.py`, `intelligence.py`)
+- [x] (`TESTED`) Broad deterministic intents (`dataset_description`, `important_metrics`, `chart_explanation`, `correlation`, `conceptual_help`, `out_of_scope`, `derived_multiply` `Quantity * UnitPrice`) + `context_resolver.py` pronoun fix
+- [x] (`TESTED` build) Top-bar dataset switcher + collapsible `FloatingAssistant` drawer + `DataExplorer` row/column scope + 1-chat-per-`dataset_id`
+- [x] (`TESTED`) Real-world evaluation (`scripts/eval_realworld.py` + `test_phase6_realworld.py`) across Online Retail & Bike Sharing (`0` LLM calls, deterministic route)
+- [ ] (`BLOCKED`) Live OpenAI/compatible LLM verification (requires user `.env` `LLM_API_KEY`) & Chrome DevTools automated screenshot capture

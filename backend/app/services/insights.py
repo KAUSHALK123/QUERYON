@@ -6,6 +6,7 @@ import duckdb
 import pandas as pd
 
 from app.models import DatasetProfile, InsightItem, InsightsResponse
+from app.services.analytics import rank_categorical_dimensions, rank_numeric_metrics
 from app.services.anomaly import detect_iqr_anomalies
 
 
@@ -17,10 +18,13 @@ def generate_dataset_insights(df: pd.DataFrame, profile: DatasetProfile) -> Insi
     """Compute grounded statistical insights using DuckDB and Pandas (0 LLM calls)."""
     insights: list[InsightItem] = []
 
+    ranked_nums = rank_numeric_metrics(profile)
+    ranked_cats = rank_categorical_dimensions(profile)
+
     # 1. Category performance & concentration
-    if profile.categorical_columns and profile.numeric_columns:
-        cat_col = profile.categorical_columns[0]
-        num_col = profile.numeric_columns[0]
+    if ranked_cats and ranked_nums:
+        cat_col = ranked_cats[0]
+        num_col = ranked_nums[0]
         q_cat = _quote_ident(cat_col)
         q_num = _quote_ident(num_col)
 
@@ -81,9 +85,9 @@ def generate_dataset_insights(df: pd.DataFrame, profile: DatasetProfile) -> Insi
             )
 
     # 2. Time-based trend insight
-    if profile.datetime_columns and profile.numeric_columns:
+    if profile.datetime_columns and ranked_nums:
         date_col = profile.datetime_columns[0]
-        num_col = profile.numeric_columns[0]
+        num_col = ranked_nums[0]
         temp = df[[date_col, num_col]].copy()
         temp[date_col] = pd.to_datetime(temp[date_col], errors="coerce", format="mixed")
         temp = temp.dropna(subset=[date_col, num_col])

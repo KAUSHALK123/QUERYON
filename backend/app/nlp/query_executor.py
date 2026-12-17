@@ -9,11 +9,12 @@ import pandas as pd
 
 from app.models import ChartResponse, DatasetProfile
 from app.nlp.answer_builder import build_natural_answer
-from app.nlp.query_plan import QueryPlan, QueryResponse
+from app.nlp.query_plan import ChartContext, QueryPlan, QueryResponse
 from app.nlp.sql_builder import compile_plan_to_sql
-from app.services.analytics import build_adaptive_dashboard
+from app.services.analytics import build_adaptive_dashboard, compute_correlation_matrix
 from app.services.anomaly import detect_iqr_anomalies
 from app.services.data_quality import evaluate_data_quality
+from app.services.intelligence import build_dataset_intelligence
 
 
 def _clean_value(val: Any) -> Any:
@@ -51,6 +52,9 @@ def execute_query_plan(
     tokens_used: int = 0,
     mode: str = "smart",
     scope: str = "entire",
+    session_id: str = "default",
+    dataset_version: int = 1,
+    chart_context: ChartContext | None = None,
 ) -> QueryResponse:
     """Run a validated QueryPlan and return a grounded QueryResponse."""
     t0 = time.perf_counter()
@@ -81,6 +85,240 @@ def execute_query_plan(
             llm_called=llm_called,
             tokens_used=tokens_used,
             execution_ms=round((time.perf_counter() - t0) * 1000, 2),
+        )
+
+    # Broad descriptive, chart-aware, correlation, conceptual, and out-of-scope handlers
+    if plan.analysis_type == "dataset_description":
+        intel = build_dataset_intelligence(df, profile, session_id=session_id, version=dataset_version)
+        rows = [
+            {"column": c.name, "type": c.semantic_type, "meaning": intel.column_meanings.get(c.name, "")}
+            for c in profile.columns
+        ]
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+        return QueryResponse(
+            dataset_id=profile.dataset_id,
+            filename=profile.filename,
+            question=question,
+            route=route,  # type: ignore[arg-type]
+            mode=mode,  # type: ignore[arg-type]
+            scope=scope,
+            answer=f"{intel.dataset_overview} {intel.row_meaning}",
+            columns=["column", "type", "meaning"],
+            rows=rows,
+            analytical_method="Dataset Intelligence Profile (Cached Schema + Semantic Inference)",
+            assumptions=intel.limitations,
+            data_quality_warnings=intel.quality_warnings,
+            provenance={
+                "analysis_type": plan.analysis_type,
+                "source_dataset": profile.filename,
+                "scope": f"{scope} ({len(df):,} rows)",
+                "columns_used": [c.name for c in profile.columns],
+                "analytical_method": "Dataset Intelligence Profile",
+                "route": route,
+                "mode": mode,
+                "execution_ms": elapsed_ms,
+            },
+            llm_called=llm_called,
+            tokens_used=tokens_used,
+            execution_ms=elapsed_ms,
+        )
+
+    if plan.analysis_type == "important_metrics":
+        intel = build_dataset_intelligence(df, profile, session_id=session_id, version=dataset_version)
+        rows = [{"finding": f} for f in intel.key_findings]
+        metrics_str = ", ".join(intel.important_metrics) or "row counts"
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+        return QueryResponse(
+            dataset_id=profile.dataset_id,
+            filename=profile.filename,
+            question=question,
+            route=route,  # type: ignore[arg-type]
+            mode=mode,  # type: ignore[arg-type]
+            scope=scope,
+            answer=(
+                f"Key numerical metrics in {profile.filename}: {metrics_str}. "
+                + (" ".join(intel.key_findings[:2]) if intel.key_findings else "")
+            ),
+            columns=["finding"] if rows else [],
+            rows=rows,
+            analytical_method="Dataset Intelligence Profile + DuckDB/Pandas",
+            assumptions=intel.limitations,
+            provenance={
+                "analysis_type": plan.analysis_type,
+                "source_dataset": profile.filename,
+                "scope": f"{scope} ({len(df):,} rows)",
+                "columns_used": intel.important_metrics,
+                "analytical_method": "Statistical Importance Profiling",
+                "route": route,
+                "mode": mode,
+                "execution_ms": elapsed_ms,
+            },
+            llm_called=llm_called,
+            tokens_used=tokens_used,
+            execution_ms=elapsed_ms,
+        )
+
+    if plan.analysis_type == "chart_explanation":
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+        if not chart_context or not chart_context.data:
+            return QueryResponse(
+                dataset_id=profile.dataset_id,
+                filename=profile.filename,
+                question=question,
+                route="clarification",
+                mode=mode,  # type: ignore[arg-type]
+                scope=scope,
+                answer="No active chart data was provided. Open Chart Studio or generate a chart first so I can explain its plotted values.",
+                analytical_method="Chart Context Inspection",
+                execution_ms=elapsed_ms,
+            )
+        pts = chart_context.data
+        numeric_pts = [p for p in pts if isinstance(p.get("y"), (int, float))]
+        if numeric_pts:
+            highest = max(numeric_pts, key=lambda p: float(p["y"]))
+            lowest = min(numeric_pts, key=lambda p: float(p["y"]))
+            summary = (
+                f"This {chart_context.chart_type} chart plots {chart_context.y_column or 'count'} "
+                f"({chart_context.aggregation or 'values'}) by {chart_context.x_column} across {len(pts)} point(s). "
+                f"The highest plotted value is {highest['x']} at {float(highest['y']):,.2f}, and the lowest is {lowest['x']} at {float(lowest['y']):,.2f}."
+            )
+        else:
+            summary = f"This {chart_context.chart_type} chart plots {chart_context.x_column} vs {chart_context.y_column} ({len(pts)} points)."
+        if chart_context.filter_column and chart_context.filter_value:
+            summary += f" Filtered to {chart_context.filter_column} = {chart_context.filter_value}."
+        return QueryResponse(
+            dataset_id=profile.dataset_id,
+            filename=profile.filename,
+            question=question,
+            route=route,  # type: ignore[arg-type]
+            mode=mode,  # type: ignore[arg-type]
+            scope=scope,
+            answer=summary,
+            columns=["x", "y"],
+            rows=pts[:15],
+            analytical_method="Active Chart Context Analysis",
+            provenance={
+                "analysis_type": plan.analysis_type,
+                "source_dataset": profile.filename,
+                "chart_type": chart_context.chart_type,
+                "columns_used": [c for c in [chart_context.x_column, chart_context.y_column] if c],
+                "analytical_method": "Active Chart Context Analysis",
+                "route": route,
+                "mode": mode,
+                "execution_ms": elapsed_ms,
+            },
+            llm_called=llm_called,
+            tokens_used=tokens_used,
+            execution_ms=elapsed_ms,
+        )
+
+    if plan.analysis_type == "correlation":
+        corr = compute_correlation_matrix(df, profile)
+        pairs = corr.get("pairs", [])
+        if plan.correlation_columns and len(plan.correlation_columns) == 2:
+            c1, c2 = plan.correlation_columns
+            filtered = [p for p in pairs if {p["col_a"], p["col_b"]} == {c1, c2}]
+            if filtered:
+                pairs = filtered
+        rows = pairs[:10]
+        if rows:
+            top = rows[0]
+            ans = (
+                f"Pearson correlation between {top['col_a']} and {top['col_b']} is r = {top['r']} "
+                f"({top['strength']} {top['direction']} linear association). Note: correlation does not establish causation."
+            )
+        else:
+            ans = corr.get("note", "Insufficient numeric columns for correlation.")
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+        return QueryResponse(
+            dataset_id=profile.dataset_id,
+            filename=profile.filename,
+            question=question,
+            route=route,  # type: ignore[arg-type]
+            mode=mode,  # type: ignore[arg-type]
+            scope=scope,
+            answer=ans,
+            columns=["col_a", "col_b", "r", "strength", "direction"] if rows else [],
+            rows=rows,
+            analytical_method="Pandas Pearson Correlation Matrix",
+            assumptions=[corr.get("note", "")],
+            provenance={"source_dataset": profile.filename, "scope": f"{scope} ({len(df):,} rows)", "analytical_method": "Pandas corr()", "route": route, "mode": mode, "execution_ms": elapsed_ms},
+            llm_called=llm_called,
+            tokens_used=tokens_used,
+            execution_ms=elapsed_ms,
+        )
+
+    if plan.analysis_type == "conceptual_help":
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+        q_low = question.lower()
+        target_col = plan.reason or plan.metric
+        if target_col:
+            c_prof = next((c for c in profile.columns if c.name == target_col), None)
+            intel = build_dataset_intelligence(df, profile, session_id=session_id, version=dataset_version)
+            meaning = intel.column_meanings.get(target_col, "")
+            vals_preview = ", ".join(str(v) for v in (c_prof.sample_values[:5] if c_prof else []))
+            extra_note = ""
+            if target_col.lower() == "workingday":
+                extra_note = " In standard bike-sharing logs, 1 indicates a working day (neither weekend nor holiday) and 0 indicates a weekend or holiday."
+            ans = (
+                f"Column '{target_col}' ({c_prof.semantic_type if c_prof else 'unknown'}, {c_prof.unique_count if c_prof else 0} unique value(s), "
+                f"sample values: [{vals_preview}]): {meaning}{extra_note}"
+            )
+            return QueryResponse(
+                dataset_id=profile.dataset_id,
+                filename=profile.filename,
+                question=question,
+                route="deterministic",
+                mode=mode,  # type: ignore[arg-type]
+                scope=scope,
+                answer=ans,
+                analytical_method="Dataset Schema & Domain Metadata",
+                provenance={"analysis_type": plan.analysis_type, "source_dataset": profile.filename, "columns_used": [target_col], "route": "deterministic", "mode": mode, "execution_ms": elapsed_ms},
+                execution_ms=elapsed_ms,
+            )
+        if "iqr" in q_low or "anomal" in q_low:
+            ans = (
+                "QUERYON detects anomalies using the 1.5x Interquartile Range (IQR) rule: "
+                "Q1 is the 25th percentile, Q3 is the 75th percentile, IQR = Q3 - Q1, and values outside "
+                "[Q1 - 1.5*IQR, Q3 + 1.5*IQR] are flagged as statistical outliers (not automatically errors)."
+            )
+        elif "correlation" in q_low:
+            ans = (
+                "Pearson correlation (r from -1 to +1) measures linear association between two numeric columns "
+                "on complete rows. It indicates co-movement, not cause and effect."
+            )
+        else:
+            ans = (
+                "In QUERYON, use Overview for automated insights, Data Explorer to filter/select rows, "
+                "Chart Studio to drag columns into Bar/Line/Pie/Scatter charts, and this floating Q assistant to query your active dataset."
+            )
+        return QueryResponse(
+            dataset_id=profile.dataset_id,
+            filename=profile.filename,
+            question=question,
+            route="deterministic",
+            mode=mode,  # type: ignore[arg-type]
+            scope=scope,
+            answer=ans,
+            analytical_method="QUERYON Conceptual Guidance",
+            execution_ms=elapsed_ms,
+        )
+
+    if plan.analysis_type == "out_of_scope":
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+        return QueryResponse(
+            dataset_id=profile.dataset_id,
+            filename=profile.filename,
+            question=question,
+            route="unsupported",
+            mode=mode,  # type: ignore[arg-type]
+            scope=scope,
+            answer=(
+                f"I am focused on analyzing your active dataset ({profile.filename}), its charts, and data quality. "
+                "Try asking what this dataset is about, requesting a calculation, or inspecting anomalies."
+            ),
+            analytical_method="Scope Redirect",
+            execution_ms=elapsed_ms,
         )
 
     # Delegations to Phase 1 services
@@ -115,8 +353,11 @@ def execute_query_plan(
             {"column": i.column, "missing_count": i.count, "missing_pct": i.percentage}
             for i in missing_issues
         ]
+        col_summary = ", ".join(
+            f"{i.column} ({i.count:,} / {i.percentage}%)" for i in missing_issues[:3]
+        )
         ans = (
-            f"Found {qual.total_missing_cells} missing cell(s) across {len(missing_issues)} column(s)."
+            f"Found {qual.total_missing_cells:,} missing cell(s) across {len(missing_issues)} column(s): {col_summary}."
             if missing_issues
             else "No missing values were found in this dataset."
         )
@@ -244,6 +485,7 @@ def execute_query_plan(
     elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
     cols_used = [c for c in ([plan.metric, plan.date_column] + plan.group_by + [f.column for f in plan.filters]) if c]
     provenance = {
+        "analysis_type": plan.analysis_type,
         "source_dataset": profile.filename,
         "scope": f"{scope} ({len(df):,} rows)",
         "columns_used": list(dict.fromkeys(cols_used)),

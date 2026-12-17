@@ -1,6 +1,7 @@
 import type {
   AnalysisMode,
   AnomalyResponse,
+  ChartContext,
   ChartRequest,
   ChartResponse,
   ChatWorkspace,
@@ -8,6 +9,7 @@ import type {
   CorrelationResponse,
   DashboardResponse,
   DataQualityResponse,
+  DatasetIntelligenceProfile,
   DatasetProfile,
   InsightsResponse,
   LLMUsageSummary,
@@ -177,6 +179,27 @@ export async function getInsights(datasetId: string): Promise<InsightsResponse> 
   return apiFetch<InsightsResponse>(`/api/datasets/${encodeURIComponent(datasetId)}/insights`);
 }
 
+export async function getDatasetIntelligence(
+  datasetId: string
+): Promise<DatasetIntelligenceProfile> {
+  return apiFetch<DatasetIntelligenceProfile>(
+    `/api/datasets/${encodeURIComponent(datasetId)}/intelligence`
+  );
+}
+
+export async function getDatasetConversation(datasetId: string): Promise<ChatWorkspace> {
+  return apiFetch<ChatWorkspace>(
+    `/api/datasets/${encodeURIComponent(datasetId)}/conversation`
+  );
+}
+
+export async function clearDatasetConversation(datasetId: string): Promise<ChatWorkspace> {
+  return apiFetch<ChatWorkspace>(
+    `/api/datasets/${encodeURIComponent(datasetId)}/conversation`,
+    { method: 'DELETE' }
+  );
+}
+
 export async function getDatasetSuggestions(datasetId: string): Promise<string[]> {
   return apiFetch<string[]>(`/api/datasets/${encodeURIComponent(datasetId)}/suggestions`);
 }
@@ -189,7 +212,9 @@ export async function queryDataset(
     chat_id?: string | null;
     scope?: 'entire' | 'filtered' | 'selected';
     selected_row_indices?: number[];
+    selected_columns?: string[];
     active_filters?: { column: string; operator: string; value: string }[];
+    chart_context?: ChartContext | null;
   }
 ): Promise<QueryResponse> {
   return apiFetch<QueryResponse>(`/api/datasets/${encodeURIComponent(datasetId)}/query`, {
@@ -201,7 +226,9 @@ export async function queryDataset(
       chat_id: options?.chat_id ?? null,
       scope: options?.scope ?? 'entire',
       selected_row_indices: options?.selected_row_indices ?? [],
+      selected_columns: options?.selected_columns ?? [],
       active_filters: options?.active_filters ?? [],
+      chart_context: options?.chart_context ?? null,
     }),
   });
 }

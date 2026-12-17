@@ -11,14 +11,14 @@
 |---|---|---|---|---|---|
 | M01 | **CSV Upload & Validation** | Multi-CSV upload, format/header/size checks (`csv.reader` + Pandas) | Phase 1 | `TESTED` (Backend) / Built (UI) | Max 10 MB, 100k rows, comma delimiter |
 | M02 | **Natural-Language Question Answering** | Hybrid deterministic NLP (`RapidFuzz` + rules) + LLM fallback -> DuckDB SQL | Phase 2 | `TESTED` (Deterministic + Mock LLM) | Live LLM key not configured |
-| M03 | **Business Insights & Summaries** | Auto-calculated KPIs, category winners, time trends, concentration & narrative | Phase 1 + 3 | `IN PROGRESS` | Causal claims strictly excluded |
-| M04 | **Chart Generation** | Bar, Line, Pie, Scatter via DuckDB + Recharts with axis validation | Phase 1 | `TESTED` (Backend) / Built (UI) | Pie/Bar capped at 25 categories |
+| M03 | **Business Insights & Summaries** | Auto-calculated KPIs, category winners, time trends, cached `DatasetIntelligenceProfile` & narrative | Phase 1 + 3 | `TESTED` | Causal claims strictly excluded |
+| M04 | **Chart Generation** | Bar, Line, Pie, Scatter via DuckDB + Recharts with axis validation & drag-and-drop Chart Studio | Phase 1 + 4 | `TESTED` (Backend & Build) | Pie/Bar capped at 25 categories; Chrome visual capture blocked |
 | M05 | **Generate SQL** | Exact parameterized DuckDB SQL + bound parameters with copy button | Phase 2 | `TESTED` | SQL-only (no Python exec sandbox) |
-| M06 | **Anomaly Detection & Explanations** | 1.5× IQR outlier detection + boundary excess, implications & limitations | Phase 1 + 3 | `IN PROGRESS` | Global univariate IQR only |
-| M07 | **Explain Reasoning ("How this was calculated")** | Provenance panel (dataset, scope, filters, SQL/Pandas, route, timing) | Phase 3 | `NOT STARTED` | Shows provenance, not chain-of-thought |
-| M08 | **Session Conversation Context** | Structured per-chat analytical memory for follow-ups ("its trend", "as a bar chart") | Phase 3 | `NOT STARTED` | Browser session IDs, no user accounts |
-| E01 | **Application Foundation & Error Handling** | Modular React + FastAPI, limits, timeouts, loading/error states | Phase 1–3 | `TESTED` | Single-process backend |
-| E02 | **Testing & Evaluation** | Pytest suites + known-answer fixtures + security tests | Phase 1–5 | `IN PROGRESS` | Live browser screenshots pending |
+| M06 | **Anomaly Detection & Explanations** | 1.5× IQR outlier detection + boundary excess, implications & limitations | Phase 1 + 3 | `TESTED` | Global univariate IQR only |
+| M07 | **Explain Reasoning ("How this was calculated")** | Provenance panel (dataset, scope, filters, SQL/metadata, route, timing) | Phase 3 | `TESTED` | Shows provenance, not chain-of-thought |
+| M08 | **Session Conversation Context** | 1 persistent SQLite conversation per `(session_id, dataset_id)`, chart-aware context & follow-ups | Phase 3 + 6 | `TESTED` | Browser session IDs, no user accounts |
+| E01 | **Application Foundation & Error Handling** | Modular React + FastAPI, limits, timeouts, loading/error states, streamlined workspace | Phase 1–6 | `TESTED` | Single-process backend |
+| E02 | **Testing & Evaluation** | Pytest suites (`35/35`), 30-q benchmark, UCI Online Retail (`50k`) & Bike Sharing (`17.4k`) validation | Phase 1–6 | `TESTED` (Automated) | Chrome remote debugging (`DevToolsActivePort`) unavailable |
 | E03 | **Documentation & Submission** | README, architecture diagrams, sample CSVs, demo script/video | Phase 5 | `IN PROGRESS` | Demo video pending manual recording |
 
 ---
@@ -47,7 +47,8 @@
 
 | Feature | Priority | Phase | Purpose & Notes |
 |---|---|---|---|
-| **Independent chat workspaces & SQLite history** | `SHOULD` / `WOW` | Phase 3 | Multi-chat sidebar persisted in `data/db/queryon.db` with `X-Session-ID` ownership |
+| **Dataset-specific SQLite conversation & floating Q drawer** | `SHOULD` / `WOW` | Phase 3 + 6 | Sticky bottom-right `Q` drawer (`FloatingAssistant.tsx`), 1 persistent conversation per `(session_id, dataset_id)` |
+| **Automatic Dataset Intelligence Profile** | `WOW` | Phase 6 | Cached (`session_id`, `dataset_id`, `version`) semantic + statistical understanding on upload (`services/intelligence.py`) |
 | **AI Analysis Modes (Local / Smart / Deep)** | `WOW` | Phase 3 | `Local` = 0 LLM calls; `Smart` = hybrid default; `Deep` = bounded multi-step workflow |
 | **Smart suggested questions** | `SHOULD` | Phase 2 + 4 | Schema-aware deterministic templates (never hardcoded sales prompts) |
 | **Drag-and-drop Chart Studio** | `SHOULD` / `WOW` | Phase 4 | Native HTML5 column drag-and-drop into X/Y/Filter + accessible dropdowns |

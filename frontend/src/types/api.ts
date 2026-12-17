@@ -252,6 +252,51 @@ export interface CorrelationResponse {
   note: string;
 }
 
+export interface DatasetIntelligenceProfile {
+  dataset_id: string;
+  dataset_version: number;
+  filename: string;
+  status: 'processing' | 'ready' | 'semantic_unavailable' | 'failed';
+  row_count: number;
+  column_count: number;
+  numeric_columns: string[];
+  categorical_columns: string[];
+  datetime_columns: string[];
+  boolean_columns: string[];
+  identifier_columns: string[];
+  date_ranges: Record<string, { min: string; max: string }>;
+  important_metrics: string[];
+  derived_metrics: { name: string; formula: string; description: string }[];
+  key_findings: string[];
+  quality_warnings: string[];
+  anomaly_count: number;
+  top_relationships: {
+    col_a: string;
+    col_b: string;
+    r: number;
+    strength: string;
+    direction: string;
+  }[];
+  dataset_overview: string;
+  row_meaning: string;
+  column_meanings: Record<string, string>;
+  analytical_opportunities: string[];
+  suggested_questions: string[];
+  limitations: string[];
+  semantic_source: 'deterministic_template' | 'llm_enriched';
+}
+
+export interface ChartContext {
+  chart_type: ChartType;
+  x_column: string;
+  y_column?: string | null;
+  aggregation?: string | null;
+  title?: string | null;
+  filter_column?: string | null;
+  filter_value?: string | null;
+  data: { x: string | number; y: number }[];
+}
+
 export interface PinnedItem {
   pin_id: string;
   dataset_id: string;

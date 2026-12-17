@@ -25,12 +25,12 @@
 - **How it works:** Computes `Q1`, `Q3`, and `IQR = Q3 - Q1` on suitable numeric columns (skipping IDs, constant columns, and columns with `< 4` values) and flags values outside `[Q1 - 1.5*IQR, Q3 + 1.5*IQR]`.
 
 ## 6. Liquid Glass Frontend (`frontend/src/`)
-- **What it does:** Provides the desktop-first QUERYON workspace (Upload, Analytics Overview, Ask Queryon, Data Explorer, Chart Studio, Data Quality) with light/dark ocean glass themes and zero client-side analytical math.
+- **What it does:** Provides the single-workspace QUERYON interface (Upload, Analytics Overview, Data Explorer with row+column scoping, drag-and-drop Chart Studio, Data Quality, and sticky bottom-right `FloatingAssistant.tsx` Q drawer) with light/dark ocean glass themes and zero client-side analytical math.
 - **How it works:** Uses React + TypeScript + Tailwind CSS + Recharts + Lucide React, communicating with FastAPI via `frontend/src/services/api.ts` using a persistent `X-Session-ID` header.
 
-## 7. Hybrid NLP & LLM-Assisted Query Engine (`backend/app/nlp/`)
-- **What it does:** Answers natural-language questions about the active CSV using deterministic rules + RapidFuzz column matching first (`0` LLM calls), falling back to an OpenAI-compatible structured tool-calling planner only when needed.
-- **How it works:** Normalizes the question (`normalizer.py`), matches columns (`column_matcher.py`), parses intents (`intent_parser.py`), validates the `QueryPlan` with Pydantic (`query_validator.py`), compiles parameterized DuckDB SQL (`sql_builder.py`), and executes it in `query_executor.py`.
+## 7. Hybrid NLP, Dataset Intelligence & Sticky Conversation Memory (`backend/app/nlp/`, `intelligence.py`, `chat_store.py`)
+- **What it does:** Answers descriptive, chart-aware, statistical, and natural-language SQL queries using deterministic rules + RapidFuzz + cached `DatasetIntelligenceProfile` first (`0` LLM calls), falling back to an OpenAI-compatible structured tool-calling planner only when needed, with 1 SQLite-persisted conversation per `(session_id, dataset_id)`.
+- **How it works:** Builds & caches `DatasetIntelligenceProfile` on upload (`intelligence.py`), resolves pronouns without intercepting global questions like `"What is this report about?"` (`context_resolver.py`), ranks true metrics ahead of discrete codes (`analytics.py`), validates `QueryPlan` via Pydantic (`query_validator.py`), and executes parameterized DuckDB SQL (`sql_builder.py`, `query_executor.py`).
 
 ## 8. Conversational Memory, Multi-Chat SQLite & Controlled Workflows (`backend/app/chat_store.py`, `context_resolver.py`, `agent_workflow.py`, `services/insights.py`)
 - **What it does:** Persists independent chat sessions in SQLite (`data/db/queryon.db`), resolves pronoun follow-ups (`"its monthly trend"`, `"compare it with South"`), computes automated insights/diagnostics, and runs bounded multi-tool Deep workflows with `Local / Smart / Deep` modes.

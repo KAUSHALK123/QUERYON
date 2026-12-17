@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  BarChart3,
   ChevronLeft,
   ChevronRight,
   Filter,
@@ -17,7 +18,8 @@ import { ErrorState, LoadingState } from './StateViews';
 
 interface DataExplorerProps {
   profile: DatasetProfile;
-  onAnalyzeSelectedRows?: (rowIds: number[]) => void;
+  onAnalyzeSelectedRows?: (rowIds: number[], cols: string[]) => void;
+  onVisualizeSelected?: (cols: string[]) => void;
 }
 
 const SEMANTIC_BADGE: Record<string, string> = {
@@ -28,7 +30,11 @@ const SEMANTIC_BADGE: Record<string, string> = {
   identifier: 'bg-[var(--text-primary)]/8 text-[var(--text-muted)]',
 };
 
-export function DataExplorer({ profile, onAnalyzeSelectedRows }: DataExplorerProps) {
+export function DataExplorer({
+  profile,
+  onAnalyzeSelectedRows,
+  onVisualizeSelected,
+}: DataExplorerProps) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [searchInput, setSearchInput] = useState('');
@@ -38,6 +44,7 @@ export function DataExplorer({ profile, onAnalyzeSelectedRows }: DataExplorerPro
   const [filterCol, setFilterCol] = useState('');
   const [filterVal, setFilterVal] = useState('');
   const [selectedRowIds, setSelectedRowIds] = useState<number[]>([]);
+  const [selectedColumns, setSelectedColumns] = useState<string[]>([]);
   const [data, setData] = useState<PreviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -52,6 +59,7 @@ export function DataExplorer({ profile, onAnalyzeSelectedRows }: DataExplorerPro
     setFilterCol('');
     setFilterVal('');
     setSelectedRowIds([]);
+    setSelectedColumns([]);
   }, [profile.dataset_id]);
 
   // Debounce search input
@@ -165,20 +173,40 @@ export function DataExplorer({ profile, onAnalyzeSelectedRows }: DataExplorerPro
             </div>
           </div>
 
-          <div className="flex items-center gap-3 text-xs text-[var(--text-secondary)] tabular-nums">
-            {selectedRowIds.length > 0 && (
-              <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--text-secondary)] tabular-nums">
+            <span className="rounded-full bg-[var(--ocean-blue)]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ocean-blue)]">
+              Scope:{' '}
+              {selectedRowIds.length > 0
+                ? `${selectedRowIds.length} rows`
+                : debouncedSearch || (filterCol && filterVal)
+                  ? 'Filtered'
+                  : 'Entire dataset'}
+              {selectedColumns.length > 0 ? ` · ${selectedColumns.length} cols` : ''}
+            </span>
+            {(selectedRowIds.length > 0 || selectedColumns.length > 0) && (
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => onAnalyzeSelectedRows?.(selectedRowIds)}
+                  onClick={() => onAnalyzeSelectedRows?.(selectedRowIds, selectedColumns)}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ocean-deep)] text-[var(--pearl)] px-3 py-1.5 text-xs font-semibold hover:opacity-90 cursor-pointer"
                 >
                   <MessageSquare className="w-3.5 h-3.5" />
-                  Analyze Selected ({selectedRowIds.length})
+                  Ask Assistant
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSelectedRowIds([])}
+                  onClick={() => onVisualizeSelected?.(selectedColumns)}
+                  className="inline-flex items-center gap-1 rounded-xl border border-[var(--glass-border)] px-2.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] cursor-pointer"
+                >
+                  <BarChart3 className="w-3.5 h-3.5" />
+                  Visualize
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedRowIds([]);
+                    setSelectedColumns([]);
+                  }}
                   className="rounded-lg border border-[var(--glass-border)] px-2 py-1 text-[11px] font-semibold cursor-pointer"
                 >
                   Clear
@@ -211,6 +239,34 @@ export function DataExplorer({ profile, onAnalyzeSelectedRows }: DataExplorerPro
               <option value={100}>100 / page</option>
             </select>
           </div>
+        </div>
+
+        {/* Column Selection Bar */}
+        <div className="mt-3 pt-2.5 border-t border-[var(--glass-border-subtle)] flex flex-wrap items-center gap-1.5">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] mr-1">
+            Select Columns:
+          </span>
+          {profile.columns.map((c) => {
+            const active = selectedColumns.includes(c.name);
+            return (
+              <button
+                key={c.name}
+                type="button"
+                onClick={() =>
+                  setSelectedColumns((prev) =>
+                    prev.includes(c.name) ? prev.filter((x) => x !== c.name) : [...prev, c.name]
+                  )
+                }
+                className={`rounded-lg px-2 py-0.5 text-[11px] font-semibold border cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-[var(--ocean-deep)] text-[var(--pearl)] border-transparent'
+                    : 'border-[var(--glass-border-subtle)] bg-white/40 dark:bg-black/20 text-[var(--text-secondary)]'
+                }`}
+              >
+                {c.name}
+              </button>
+            );
+          })}
         </div>
       </GlassPanel>
 

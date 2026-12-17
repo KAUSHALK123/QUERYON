@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from app.models import ChartType, DatasetProfile
 from app.nlp.normalizer import NormalizedQuestion
 from app.nlp.query_plan import FilterSpec, QueryPlan, SortSpec
+from app.services.analytics import rank_numeric_metrics
 
 
 class AnalyticalContext(BaseModel):
@@ -77,23 +78,73 @@ def resolve_follow_up(
     nq: NormalizedQuestion,
     profile: DatasetProfile,
     ctx: AnalyticalContext,
+    has_chart_context: bool = False,
 ) -> tuple[Optional[QueryPlan], bool]:
     """
     Resolve context-dependent follow-up questions using structured memory.
     Returns (QueryPlan, handled).
     """
     lower = nq.lower
-    has_pronoun = bool(re.search(r"\b(it|its|that|those|them|this)\b", lower))
+    # Treat "it", "its", "that", "those", "them" as follow-up pronouns; treat "this" carefully
+    has_pronoun = bool(re.search(r"\b(it|its|that|those|them)\b", lower))
+
+    # 0. Chart explanation requests ("Explain this chart", "Explain the current chart", etc.)
+    is_chart_explain = any(
+        k in lower
+        for k in (
+            "explain this chart",
+            "explain the current chart",
+            "explain current chart",
+            "explain this graph",
+            "explain the graph",
+            "explain the chart",
+            "why is this bar",
+            "what does this spike",
+            "suggest a better visualization",
+        )
+    ) or (
+        has_chart_context
+        and any(w in lower for w in ("explain", "describe", "interpret", "summarize", "what does"))
+        and any(w in lower for w in ("chart", "graph", "plot", "visualization", "bar", "line"))
+    )
+    if is_chart_explain:
+        if has_chart_context:
+            return QueryPlan(analysis_type="chart_explanation"), True
+        if ctx.last_plan and ctx.last_plan.chart_type:
+            return QueryPlan(analysis_type="chart_explanation"), True
+        return (
+            QueryPlan(
+                analysis_type="clarification",
+                clarification_message="No active chart is currently selected. Open Chart Studio or ask for a grouped/trend chart first, then ask me to explain it.",
+            ),
+            True,
+        )
+
+    # 0b. Period-over-period comparison ("Compare this period with the previous period")
+    if "previous period" in lower and profile.datetime_columns and profile.numeric_columns:
+        metric = ctx.last_metric or rank_numeric_metrics(profile)[0]
+        return (
+            QueryPlan(
+                analysis_type="trend",
+                metric=metric,
+                aggregation="sum",
+                date_bucket="month",
+                date_column=profile.datetime_columns[0],
+                sort=SortSpec(field="group_by", direction="asc"),
+                chart_type="line",
+            ),
+            True,
+        )
 
     # 1. "Generate SQL for that/this analysis"
     if "generate sql" in lower or "show sql" in lower or "sql for" in lower:
         if ctx.last_plan is not None:
             return ctx.last_plan.model_copy(deep=True), True
-        if has_pronoun:
+        if has_pronoun or "that" in lower or "this" in lower:
             return (
                 QueryPlan(
                     analysis_type="clarification",
-                    clarification_message="There is no previous query in this chat yet. Please ask a question about the dataset first.",
+                    clarification_message="There is no previous query in this dataset conversation yet. Ask a calculation question first.",
                 ),
                 True,
             )
@@ -211,14 +262,36 @@ def resolve_follow_up(
             return cloned, True
 
     # 6. Ambiguous standalone pronoun without a recognized follow-up template
-    is_dataset_phrase = bool(re.search(r"\bthis\s+(?:dataset|csv|file|table)\b", lower))
-    is_explicit_global = any(
-        k in lower for k in ("summarize", "summary", "overview", "anomal", "outlier", "missing", "duplicate")
+    # Only flag genuine vague pronouns ("it", "its", "that", "those", "them") — NEVER "this report" / "this dataset"
+    is_descriptive_or_global = any(
+        k in lower
+        for k in (
+            "report",
+            "dataset",
+            "data",
+            "csv",
+            "file",
+            "table",
+            "chart",
+            "graph",
+            "summarize",
+            "summary",
+            "overview",
+            "explain",
+            "about",
+            "learn",
+            "record",
+            "anomal",
+            "outlier",
+            "missing",
+            "duplicate",
+            "metric",
+            "pattern",
+        )
     )
     if (
         has_pronoun
-        and not is_dataset_phrase
-        and not is_explicit_global
+        and not is_descriptive_or_global
         and len(nq.tokens) <= 5
         and ctx.last_plan is None
     ):

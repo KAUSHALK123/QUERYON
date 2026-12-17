@@ -15,6 +15,16 @@ _COLUMN_SYNONYMS: dict[str, list[str]] = {
     "revenue": ["sales", "income", "turnover", "earnings", "amount"],
     "profit": ["margin", "net_income", "gain"],
     "customer": ["client", "buyer", "account", "customers"],
+    "customerid": ["customer", "customers", "client", "clients", "buyer"],
+    "invoiceno": ["invoice", "invoices", "order", "orders"],
+    "stockcode": ["sku", "product_code", "item_code"],
+    "description": ["product", "products", "item", "items", "product_name"],
+    "country": ["countries", "nation", "region"],
+    "quantity": ["quantities", "qty", "units_ordered", "quantity_sold"],
+    "unitprice": ["price", "prices", "unit_price", "unit_cost"],
+    "cnt": ["rental", "rentals", "rental_count", "total_rentals"],
+    "hr": ["hour", "hours", "time_of_day"],
+    "temp": ["temperature"],
     "product": ["item", "sku", "goods", "products"],
     "region": ["area", "territory", "zone", "location", "regions"],
     "marks": ["score", "scores", "grade", "grades"],
@@ -100,13 +110,19 @@ def match_column_phrase(
             matched=None, candidates=syn_hits, ambiguous=True, method="synonym_ambiguous", score=86.0
         )
 
-    # 5. RapidFuzz similarity matching
+    # 5. RapidFuzz similarity matching (also test singular stem for plurals like 'quantities' -> 'quantity')
+    phrase_singular = (
+        phrase_norm[:-3] + "y"
+        if phrase_norm.endswith("ies") and len(phrase_norm) > 4
+        else (phrase_norm[:-1] if phrase_norm.endswith("s") and len(phrase_norm) > 3 else phrase_norm)
+    )
     scored: list[tuple[str, float]] = []
     for c in candidates_pool:
         col_norm = _norm_name(c.name)
         score = max(
             fuzz.ratio(phrase_norm, col_norm),
             fuzz.token_sort_ratio(phrase_norm, col_norm),
+            fuzz.ratio(phrase_singular, col_norm),
         )
         if score >= fuzzy_threshold:
             scored.append((c.name, float(score)))

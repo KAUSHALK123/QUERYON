@@ -10,6 +10,10 @@ venv/
 
 # Project data, uploads, databases, and logs
 data/
+real_world_data/raw/
+real_world_data/*.csv
+real_world_data/*.xlsx
+real_world_data/*.zip
 *.db
 *.sqlite
 *.sqlite3
