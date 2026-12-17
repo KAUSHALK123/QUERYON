@@ -1,14 +1,4 @@
-import {
-  BarChart3,
-  Download,
-  Moon,
-  Plus,
-  ShieldCheck,
-  Sun,
-  Table2,
-  LayoutDashboard,
-  Trash2,
-} from 'lucide-react';
+import { Download, Moon, Plus, Sun, Trash2 } from 'lucide-react';
 import type { DatasetProfile } from '../types/api';
 import { QueryonLogo } from './QueryonLogo';
 
@@ -26,12 +16,6 @@ interface FloatingNavigationProps {
   onToggleTheme: () => void;
 }
 
-const WORKSPACE_TABS: { id: WorkspaceTab; label: string; icon: typeof LayoutDashboard }[] = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'explorer', label: 'Data Explorer', icon: Table2 },
-  { id: 'quality', label: 'Data Quality', icon: ShieldCheck },
-];
-
 export function FloatingNavigation({
   activeTab,
   onSelectTab,
@@ -47,16 +31,16 @@ export function FloatingNavigation({
   const hasDataset = Boolean(activeDataset);
 
   return (
-    <header className="glass-nav flex flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-6">
-      {/* Brand + Dataset Selector + Add CSV */}
+    <header className="glass-nav flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 md:px-6">
+      {/* Brand + Active Dataset Switcher */}
       <div className="flex flex-wrap items-center gap-3 min-w-0">
         <button
           type="button"
-          onClick={() => onSelectTab(hasDataset ? 'overview' : 'upload')}
+          onClick={() => onSelectTab(hasDataset ? 'charts' : 'upload')}
           className="flex items-center gap-2 text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--teal)] rounded-lg pr-1"
         >
-          <QueryonLogo className="w-9 h-9" />
-          <span className="queryon-wordmark">Queryon</span>
+          <QueryonLogo className="w-8 h-8" />
+          <span className="queryon-wordmark text-[1.5rem]">Queryon</span>
         </button>
 
         <div className="flex items-center gap-1.5 pl-3 border-l border-[var(--glass-border-subtle)] min-w-0">
@@ -67,9 +51,9 @@ export function FloatingNavigation({
                 value={activeDatasetId || ''}
                 onChange={(e) => {
                   onSelectDataset(e.target.value);
-                  if (activeTab === 'upload') onSelectTab('overview');
+                  if (activeTab === 'upload') onSelectTab('charts');
                 }}
-                className="rounded-xl border border-[var(--glass-border)] bg-white/50 dark:bg-black/25 px-2.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] max-w-[210px] truncate focus:outline-none focus:ring-2 focus:ring-[var(--ocean-blue)]"
+                className="rounded-xl border border-[var(--glass-border)] bg-white/80 dark:bg-[#07364c]/90 px-2.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] max-w-[230px] truncate focus:outline-none focus:ring-2 focus:ring-[var(--ocean-blue)]"
               >
                 {datasets.map((ds) => (
                   <option key={ds.dataset_id} value={ds.dataset_id}>
@@ -84,7 +68,7 @@ export function FloatingNavigation({
                   onClick={() => onDeleteDataset(activeDataset.dataset_id)}
                   title={`Remove ${activeDataset.filename}`}
                   aria-label={`Remove ${activeDataset.filename}`}
-                  className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--coral)] hover:bg-white/30 cursor-pointer"
+                  className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--coral)] hover:bg-white/50 dark:hover:bg-white/10 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -109,60 +93,14 @@ export function FloatingNavigation({
         </div>
       </div>
 
-      {/* Main Workspace Tabs */}
-      <nav
-        aria-label="Workspace navigation"
-        className="flex items-center gap-1 rounded-xl p-1 bg-white/25 dark:bg-black/20 border border-[var(--glass-border)] overflow-x-auto max-w-full"
-      >
-        {WORKSPACE_TABS.map((item) => {
-          const Icon = item.icon;
-          const disabled = !hasDataset;
-          const active = activeTab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              disabled={disabled}
-              onClick={() => onSelectTab(item.id)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
-                disabled
-                  ? 'opacity-40 cursor-not-allowed text-[var(--text-muted)]'
-                  : active
-                    ? 'bg-[var(--ocean-deep)] text-[var(--pearl)] cursor-pointer'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" strokeWidth={1.8} />
-              {item.label}
-            </button>
-          );
-        })}
-      </nav>
-
-      {/* Contextual Actions + Theme */}
+      {/* Right Utility Controls */}
       <div className="flex items-center gap-2">
         <button
           type="button"
           disabled={!hasDataset}
-          onClick={() => onSelectTab('charts')}
-          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-            !hasDataset
-              ? 'opacity-40 cursor-not-allowed border-[var(--glass-border-subtle)] text-[var(--text-muted)]'
-              : activeTab === 'charts'
-                ? 'bg-[var(--ocean-deep)] text-[var(--pearl)] border-transparent cursor-pointer'
-                : 'border-[var(--glass-border)] bg-white/35 dark:bg-black/20 text-[var(--text-primary)] hover:bg-[var(--ocean-blue)]/12 cursor-pointer'
-          }`}
-        >
-          <BarChart3 className="w-3.5 h-3.5" />
-          Chart Studio
-        </button>
-
-        <button
-          type="button"
-          disabled={!hasDataset}
           onClick={onExportReport}
-          title={hasDataset ? 'Export self-contained HTML analytical report (Print / PDF)' : 'Upload a CSV to export'}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--glass-border)] bg-white/35 dark:bg-black/20 px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--ocean-blue)]/12 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+          title="Download printable HTML analytical report"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--glass-border)] bg-white/65 dark:bg-[#07364c]/80 px-3 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-white/85 dark:hover:bg-[#0a4663] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
         >
           <Download className="w-3.5 h-3.5" />
           Export
@@ -171,15 +109,11 @@ export function FloatingNavigation({
         <button
           type="button"
           onClick={onToggleTheme}
-          aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} appearance`}
-          title={`Switch to ${theme === 'light' ? 'dark' : 'light'} appearance`}
-          className="flex h-8 w-8 items-center justify-center rounded-full glass-panel-solid text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+          title={theme === 'light' ? 'Switch to Dark Ocean Glass' : 'Switch to Light Frosted Glass'}
+          aria-label="Toggle light or dark appearance"
+          className="p-2 rounded-xl glass-panel text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
         >
-          {theme === 'light' ? (
-            <Moon className="w-4 h-4" strokeWidth={1.8} />
-          ) : (
-            <Sun className="w-4 h-4" strokeWidth={1.8} />
-          )}
+          {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
         </button>
       </div>
     </header>

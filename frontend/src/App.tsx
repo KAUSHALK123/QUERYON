@@ -7,6 +7,7 @@ import { FloatingAssistant } from './components/FloatingAssistant';
 import { FloatingNavigation, type WorkspaceTab } from './components/FloatingNavigation';
 import { EmptyState, ErrorState, LoadingState } from './components/StateViews';
 import { UploadWorkspace } from './components/UploadWorkspace';
+import { WorkspaceSidebarRail } from './components/WorkspaceSidebarRail';
 import {
   deleteDataset,
   deletePin,
@@ -80,7 +81,7 @@ export function App() {
         setDatasets(list);
         if (list.length > 0) {
           setActiveDatasetId(list[0].dataset_id);
-          setActiveTab('overview');
+          setActiveTab('charts');
         }
       })
       .catch((err) => {
@@ -153,7 +154,7 @@ export function App() {
     const newest = added[added.length - 1];
     if (newest) {
       setActiveDatasetId(newest.dataset_id);
-      setActiveTab('overview');
+      setActiveTab('charts');
       setToast(`Loaded ${newest.filename} (${newest.row_count.toLocaleString()} rows)`);
     }
   }
@@ -189,8 +190,8 @@ export function App() {
   }
 
   return (
-    <div className="queryon-canvas p-3 md:p-6">
-      <div className="mx-auto max-w-[1440px] glass-shell rounded-3xl overflow-hidden">
+    <div className="queryon-canvas p-3 md:p-5">
+      <div className="mx-auto max-w-[1560px] glass-shell rounded-3xl overflow-hidden">
         <FloatingNavigation
           activeTab={activeTab}
           onSelectTab={setActiveTab}
@@ -207,99 +208,113 @@ export function App() {
           onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
         />
 
-        <main className="p-4 md:p-6 w-full min-w-0">
-          {loadingInitial ? (
-            <LoadingState message="Connecting to QUERYON workspace..." />
-          ) : activeTab === 'upload' ? (
-            <UploadWorkspace
-              onDatasetsAdded={handleDatasetsAdded}
-              existingCount={datasets.length}
-              datasets={datasets}
-            />
-          ) : !activeProfile ? (
-            <EmptyState
-              title="No dataset selected"
-              description="Upload a CSV file or load a bundled sample dataset to inspect statistics, charts, and data quality."
-              actionLabel="Go to Upload"
-              onAction={() => setActiveTab('upload')}
-            />
-          ) : errorMsg ? (
-            <ErrorState
-              message={errorMsg}
-              onRetry={() => setActiveDatasetId((id) => (id ? `${id}` : null))}
-            />
-          ) : activeTab === 'explorer' ? (
-            <DataExplorer
-              profile={activeProfile}
-              onAnalyzeSelectedRows={(rowIds, cols) => {
-                setSelectedRowIds(rowIds);
-                setSelectedColumns(cols);
-                setAssistantOpen(true);
-              }}
-              onVisualizeSelected={(cols) => {
-                setSelectedColumns(cols);
-                setActiveTab('charts');
-              }}
-            />
-          ) : activeTab === 'charts' ? (
-            <ChartStudio
-              profile={activeProfile}
-              sharedFilter={sharedFilter}
-              onApplySharedFilter={(flt) => {
-                setSharedFilter(flt);
-                if (flt) setToast(`Cross-filter: ${flt.column} = ${flt.value}`);
-              }}
-              onChartContextChange={setChartContext}
-              onPinned={(msg) => refreshPinsAndUsage(msg)}
-            />
-          ) : loadingAnalytics || !dashboard || !quality || !anomalies ? (
-            <LoadingState message={`Profiling ${activeProfile.filename}...`} />
-          ) : activeTab === 'overview' ? (
-            <AnalyticsOverview
-              profile={activeProfile}
-              dashboard={dashboard}
-              anomalies={anomalies}
-              insights={insights}
-              intelligence={intelligence}
-              correlation={correlation}
-              usage={usage}
-              pins={pins}
-              onDeletePin={(pinId) => void handleDeletePin(pinId)}
-              sharedFilter={sharedFilter}
-              onApplySharedFilter={setSharedFilter}
-              onAskQuestion={(q) => {
-                setQueuedQuestion(q);
-                setAssistantOpen(true);
-              }}
-              onNavigateTab={setActiveTab}
-            />
-          ) : (
-            <DataQualityView
-              quality={quality}
-              anomalies={anomalies}
-              onCleanedDatasetCreated={(cleanedProfile) => handleDatasetsAdded([cleanedProfile])}
-            />
-          )}
-        </main>
-      </div>
+        <div className="p-3 md:p-4 flex flex-col lg:flex-row items-stretch gap-3.5">
+          {/* Left Slim Workspace Icon Rail (Julius-inspired) */}
+          <WorkspaceSidebarRail
+            activeTab={activeTab}
+            onSelectTab={setActiveTab}
+            hasDataset={Boolean(activeProfile)}
+          />
 
-      {/* Global Floating Q Assistant Button + Drawer */}
-      <FloatingAssistant
-        profile={activeProfile}
-        open={assistantOpen}
-        onToggleOpen={() => setAssistantOpen((o) => !o)}
-        onClose={() => setAssistantOpen(false)}
-        selectedRowIds={selectedRowIds}
-        selectedColumns={selectedColumns}
-        onClearSelection={() => {
-          setSelectedRowIds([]);
-          setSelectedColumns([]);
-        }}
-        chartContext={chartContext}
-        onPinned={(msg) => refreshPinsAndUsage(msg)}
-        queuedQuestion={queuedQuestion}
-        onConsumeQueuedQuestion={() => setQueuedQuestion(null)}
-      />
+          {/* Center Spacious Main Canvas ("White Space" hosting Chart Studio & active views) */}
+          <main className="flex-1 min-w-0 canvas-workspace rounded-2xl p-4 md:p-5">
+            {loadingInitial ? (
+              <LoadingState message="Connecting to QUERYON workspace..." />
+            ) : activeTab === 'upload' ? (
+              <UploadWorkspace
+                onDatasetsAdded={handleDatasetsAdded}
+                existingCount={datasets.length}
+                datasets={datasets}
+              />
+            ) : !activeProfile ? (
+              <EmptyState
+                title="No dataset selected"
+                description="Upload a CSV file or load a bundled sample dataset to inspect Chart Studio, insights, and data quality."
+                actionLabel="Go to Upload"
+                onAction={() => setActiveTab('upload')}
+              />
+            ) : errorMsg ? (
+              <ErrorState
+                message={errorMsg}
+                onRetry={() => setActiveDatasetId((id) => (id ? `${id}` : null))}
+              />
+            ) : activeTab === 'explorer' ? (
+              <DataExplorer
+                profile={activeProfile}
+                onAnalyzeSelectedRows={(rowIds, cols) => {
+                  setSelectedRowIds(rowIds);
+                  setSelectedColumns(cols);
+                  setAssistantOpen(true);
+                }}
+                onVisualizeSelected={(cols) => {
+                  setSelectedColumns(cols);
+                  setActiveTab('charts');
+                }}
+              />
+            ) : activeTab === 'charts' ? (
+              <ChartStudio
+                profile={activeProfile}
+                sharedFilter={sharedFilter}
+                onApplySharedFilter={(flt) => {
+                  setSharedFilter(flt);
+                  if (flt) setToast(`Cross-filter: ${flt.column} = ${flt.value}`);
+                }}
+                onChartContextChange={setChartContext}
+                onAskAboutChart={() => {
+                  setQueuedQuestion('Explain the current chart.');
+                  setAssistantOpen(true);
+                }}
+                onPinned={(msg) => refreshPinsAndUsage(msg)}
+              />
+            ) : loadingAnalytics || !dashboard || !quality || !anomalies ? (
+              <LoadingState message={`Profiling ${activeProfile.filename}...`} />
+            ) : activeTab === 'overview' ? (
+              <AnalyticsOverview
+                profile={activeProfile}
+                dashboard={dashboard}
+                anomalies={anomalies}
+                insights={insights}
+                intelligence={intelligence}
+                correlation={correlation}
+                usage={usage}
+                pins={pins}
+                onDeletePin={(pinId) => void handleDeletePin(pinId)}
+                sharedFilter={sharedFilter}
+                onApplySharedFilter={setSharedFilter}
+                onAskQuestion={(q) => {
+                  setQueuedQuestion(q);
+                  setAssistantOpen(true);
+                }}
+                onNavigateTab={setActiveTab}
+              />
+            ) : (
+              <DataQualityView
+                quality={quality}
+                anomalies={anomalies}
+                onCleanedDatasetCreated={(cleanedProfile) => handleDatasetsAdded([cleanedProfile])}
+              />
+            )}
+          </main>
+
+          {/* Dedicated Right AI Rail / Adjacent AI Sidebar (Non-sticky, scrolls normally) */}
+          <FloatingAssistant
+            profile={activeProfile}
+            open={assistantOpen}
+            onToggleOpen={() => setAssistantOpen((o) => !o)}
+            onClose={() => setAssistantOpen(false)}
+            selectedRowIds={selectedRowIds}
+            selectedColumns={selectedColumns}
+            onClearSelection={() => {
+              setSelectedRowIds([]);
+              setSelectedColumns([]);
+            }}
+            chartContext={chartContext}
+            onPinned={(msg) => refreshPinsAndUsage(msg)}
+            queuedQuestion={queuedQuestion}
+            onConsumeQueuedQuestion={() => setQueuedQuestion(null)}
+          />
+        </div>
+      </div>
 
       {toast && (
         <div

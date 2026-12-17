@@ -83,6 +83,21 @@ def generate_dataset_insights(df: pd.DataFrame, profile: DatasetProfile) -> Insi
                     ),
                 )
             )
+    elif ranked_cats:
+        cat_col = ranked_cats[0]
+        vc = df[cat_col].dropna().astype(str).value_counts()
+        if not vc.empty:
+            top_grp = str(vc.index[0])
+            top_cnt = int(vc.iloc[0])
+            pct = round((top_cnt / max(profile.row_count, 1)) * 100, 1)
+            insights.append(
+                InsightItem(
+                    title=f"Most Frequent {cat_col}",
+                    category="concentration",
+                    summary=f"'{top_grp}' is the most common {cat_col} with {top_cnt:,} records ({pct}% of dataset).",
+                    supporting_calculation=f"GROUP BY {cat_col} COUNT(*): max={top_cnt:,}",
+                )
+            )
 
     # 2. Time-based trend insight
     if profile.datetime_columns and ranked_nums:

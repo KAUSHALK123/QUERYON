@@ -229,32 +229,62 @@ def build_dataset_intelligence(
     important_metrics = rank_numeric_metrics(profile)
     ranked_cats = rank_categorical_dimensions(profile)
 
-    # Analytical opportunities & dynamic starter questions
+    # Analytical opportunities & rich dynamic starter questions (always >= 5 across any schema)
     opportunities: list[str] = []
     suggested: list[str] = ["What is this dataset about?"]
 
     primary_metric = important_metrics[0] if important_metrics else None
     primary_cat = ranked_cats[0] if ranked_cats else None
+    secondary_cat = ranked_cats[1] if len(ranked_cats) >= 2 else None
     primary_date = profile.datetime_columns[0] if profile.datetime_columns else None
 
     if primary_metric and primary_cat:
         opportunities.append(f"Compare {primary_metric} across {primary_cat} categories.")
         suggested.append(f"Which {primary_cat} has the highest {primary_metric}?")
+    elif primary_cat:
+        opportunities.append(f"Inspect record distribution across {primary_cat} categories.")
+        suggested.append(f"Show record counts by {primary_cat}")
+
+    if secondary_cat:
+        suggested.append(f"Show record counts by {secondary_cat}")
+
     if derived:
         d0 = derived[0]
         opportunities.append(f"Compute derived {d0['name']} ({d0['formula']}).")
         if primary_cat:
             suggested.append(f"Which {primary_cat} has the highest transaction value?")
+
     if primary_date and primary_metric:
         opportunities.append(f"Track monthly {primary_metric} trends over {primary_date}.")
         suggested.append(f"Show monthly {primary_metric} trends")
+    elif primary_metric:
+        opportunities.append(f"Summarize total and average {primary_metric}.")
+        suggested.append(f"What is the total and average {primary_metric}?")
+
     if len(important_metrics) >= 2:
         opportunities.append(
             f"Inspect Pearson correlation between {important_metrics[0]} and {important_metrics[1]}."
         )
-    if profile.total_missing_cells > 0 or anom.total_anomalies > 0:
+        suggested.append(
+            f"What is the relationship between {important_metrics[0]} and {important_metrics[1]}?"
+        )
+
+    if profile.total_missing_cells > 0:
+        suggested.append("Which columns have missing values?")
+    if anom.total_anomalies > 0:
         opportunities.append("Audit missing values and 1.5x IQR statistical outliers.")
         suggested.append("Detect anomalies in the dataset")
+
+    # Guarantee useful baseline prompts even on plain categorical/text CSVs
+    for fallback_q in (
+        "How many records are present?",
+        "What important patterns exist in the data?",
+        "Are there duplicate records or missing values?",
+        "What columns are in this dataset?",
+    ):
+        if len(list(dict.fromkeys(suggested))) >= 6:
+            break
+        suggested.append(fallback_q)
 
     quality_warnings: list[str] = []
     if profile.total_missing_cells > 0:

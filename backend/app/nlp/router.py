@@ -434,11 +434,13 @@ def answer_question(
         )
         return _finalize(resp, validated)
     except (LLMUnavailableError, PlanValidationError) as exc:
+        starters = ", ".join(f'"{q}"' for q in intel.suggested_questions[:3])
+        friendly_reason = f"{exc} Try dataset questions like: {starters}" if starters else str(exc)
         resp = execute_query_plan(
             scoped_df,
             profile,
             question,
-            QueryPlan(analysis_type="unsupported", reason=str(exc)),
+            QueryPlan(analysis_type="unsupported", reason=friendly_reason),
             route="unsupported",
             llm_called=False,
             mode=mode,

@@ -32,6 +32,10 @@ _DATASET_DESC_PATTERNS = (
     "what does a row represent",
     "describe this dataset",
     "describe the dataset",
+    "what columns are in",
+    "list columns",
+    "show schema",
+    "explain the columns",
 )
 
 _IMPORTANT_PATTERNS = (
@@ -287,7 +291,18 @@ def parse_deterministic_intent(
     is_distinct = any(p in lower for p in _DISTINCT_PATTERNS)
     if is_distinct and any(p in lower for p in _COUNT_PATTERNS + ("count", "how many")):
         agg = "distinct_count"
-    elif any(p in lower for p in _COUNT_PATTERNS):
+    elif any(p in lower for p in _COUNT_PATTERNS + (
+        "distribution of",
+        "breakdown by",
+        "break down by",
+        "group by",
+        "counts by",
+        "count by",
+        "frequency of",
+        "most common",
+        "most frequent",
+        "appears most",
+    )):
         agg = "count"
     elif eff_tokens & _MEDIAN_WORDS:
         agg = "median"

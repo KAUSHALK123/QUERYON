@@ -186,3 +186,40 @@ def test_derived_transaction_value_and_bike_discrete_grouping():
     assert res["rows"][0]["Country"] == "France"
     assert res["rows"][0]["aggregated_value"] == 60.0
     assert '"Quantity" * "UnitPrice"' in res["sql"]
+
+
+def test_categorical_only_dataset_intelligence_and_count_queries():
+    cat_csv = (
+        b"team_id,track,city,status\n"
+        b"T01,AI,Bangalore,Submitted\n"
+        b"T02,AI,Mumbai,Submitted\n"
+        b"T03,FinTech,Bangalore,Draft\n"
+        b"T04,AI,Delhi,Submitted\n"
+    )
+    up = client.post(
+        "/api/datasets/upload",
+        files={"files": ("hackathon_input.csv", cat_csv, "text/csv")},
+        headers={"X-Session-ID": "p5-cat-sess"},
+    ).json()["uploaded"][0]
+    ds_id = up["dataset_id"]
+
+    suggs = client.get(f"/api/datasets/{ds_id}/suggestions", headers={"X-Session-ID": "p5-cat-sess"}).json()
+    assert len(suggs) >= 5
+    assert "What is this dataset about?" in suggs
+
+    q_count = client.post(
+        f"/api/datasets/{ds_id}/query",
+        json={"question": "Show record counts by track"},
+        headers={"X-Session-ID": "p5-cat-sess"},
+    ).json()
+    assert q_count["route"] == "deterministic"
+    assert q_count["rows"][0]["track"] == "AI"
+    assert q_count["rows"][0]["aggregated_value"] == 3
+
+    q_cols = client.post(
+        f"/api/datasets/{ds_id}/query",
+        json={"question": "What columns are in this dataset?"},
+        headers={"X-Session-ID": "p5-cat-sess"},
+    ).json()
+    assert q_cols["route"] == "deterministic"
+    assert len(q_cols["rows"]) == 4

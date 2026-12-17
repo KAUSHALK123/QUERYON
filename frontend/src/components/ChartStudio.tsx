@@ -44,6 +44,7 @@ interface ChartStudioProps {
   sharedFilter?: { column: string; value: string } | null;
   onApplySharedFilter?: (filter: { column: string; value: string } | null) => void;
   onChartContextChange?: (ctx: ChartContext | null) => void;
+  onAskAboutChart?: () => void;
   onPinned?: (msg: string) => void;
 }
 
@@ -61,6 +62,7 @@ export function ChartStudio({
   sharedFilter,
   onApplySharedFilter,
   onChartContextChange,
+  onAskAboutChart,
   onPinned,
 }: ChartStudioProps) {
   const defaultX =
@@ -214,83 +216,54 @@ export function ChartStudio({
 
   return (
     <div className="space-y-4">
-      {/* Draggable Column Shelf */}
-      <GlassPanel variant="glass" className="p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            Drag Columns into X-Axis, Y-Axis, or Filter (or use dropdowns below)
-          </span>
-          {filterColumn && filterValue && (
-            <button
-              type="button"
-              onClick={() => {
-                setFilterColumn('');
-                setFilterValue('');
-                onApplySharedFilter?.(null);
-              }}
-              className="inline-flex items-center gap-1 rounded-full bg-[var(--ocean-deep)] text-[var(--pearl)] px-2.5 py-0.5 text-[11px] font-semibold cursor-pointer"
-            >
-              Filter: {filterColumn} = {filterValue}
-              <X className="w-3 h-3" />
-            </button>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {profile.columns.map((col) => (
-            <div
-              key={col.name}
-              draggable
-              onDragStart={(e) => e.dataTransfer.setData('text/plain', col.name)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--glass-border)] bg-white/45 dark:bg-black/25 px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] cursor-grab active:cursor-grabbing hover:border-[var(--ocean-blue)]"
-            >
-              <GripVertical className="w-3 h-3 text-[var(--text-muted)]" />
-              <span>{col.name}</span>
-              <span className="rounded px-1 py-0.5 text-[9px] font-bold uppercase bg-[var(--ocean-blue)]/12 text-[var(--ocean-blue)]">
-                {col.semantic_type}
-              </span>
-            </div>
-          ))}
-        </div>
-      </GlassPanel>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Controls Panel with Dropzones */}
-        <GlassPanel variant="solid" className="lg:col-span-4 p-5 space-y-4">
+      {/* Compact Chart Builder Controls + Draggable Column Shelf in Top Strip */}
+      <GlassPanel variant="solid" className="p-4 space-y-3 bg-white/80 dark:bg-[#062d40]/85">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-bold text-[var(--text-primary)]">Chart Builder</h2>
+            <h1 className="text-base font-bold text-[var(--text-primary)]">Chart Studio</h1>
             <p className="text-xs text-[var(--text-secondary)]">
-              Validated by DuckDB & column compatibility rules.
+              Drag columns into X, Y, or Filter below (validated via DuckDB).
             </p>
           </div>
-
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-              Chart Type
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              {CHART_TYPES.map((ct) => {
-                const Icon = ct.icon;
-                const active = chartType === ct.id;
-                return (
-                  <button
-                    key={ct.id}
-                    type="button"
-                    onClick={() => handleChartTypeChange(ct.id)}
-                    className={`flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold border transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[var(--ocean-deep)] text-[var(--pearl)] border-transparent'
-                        : 'border-[var(--glass-border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    {ct.label}
-                  </button>
-                );
-              })}
-            </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {CHART_TYPES.map((ct) => {
+              const Icon = ct.icon;
+              const active = chartType === ct.id;
+              return (
+                <button
+                  key={ct.id}
+                  type="button"
+                  onClick={() => handleChartTypeChange(ct.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold border transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[var(--ocean-deep)] text-[var(--pearl)] border-transparent'
+                      : 'border-[var(--glass-border-subtle)] bg-white/80 dark:bg-[#07374e] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {ct.label}
+                </button>
+              );
+            })}
+            {filterColumn && filterValue && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterColumn('');
+                  setFilterValue('');
+                  onApplySharedFilter?.(null);
+                }}
+                className="inline-flex items-center gap-1 rounded-full bg-[var(--ocean-blue)] text-white px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+              >
+                {filterColumn} = {filterValue}
+                <X className="w-3 h-3" />
+              </button>
+            )}
           </div>
+        </div>
 
-          {/* X Axis Dropzone */}
+        {/* Horizontal Dropzones + Selectors */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -298,21 +271,23 @@ export function ChartStudio({
             }}
             onDragLeave={() => setDragTarget(null)}
             onDrop={(e) => handleDrop('x', e)}
-            className={`space-y-1.5 rounded-xl p-2 transition-colors ${
-              dragTarget === 'x' ? 'bg-[var(--ocean-blue)]/14 ring-2 ring-[var(--ocean-blue)]' : ''
+            className={`space-y-1 rounded-xl p-2 border border-dashed transition-colors ${
+              dragTarget === 'x'
+                ? 'border-[var(--ocean-blue)] bg-[var(--ocean-blue)]/10'
+                : 'border-[var(--glass-border-subtle)] bg-white/60 dark:bg-[#052738]/70'
             }`}
           >
             <label
               htmlFor="chart-x-col"
-              className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]"
+              className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]"
             >
-              {chartType === 'pie' ? 'Category Column (Drop Here)' : 'X-Axis Column (Drop Here)'}
+              {chartType === 'pie' ? 'Category (Drop X)' : 'X-Axis (Drop Here)'}
             </label>
             <select
               id="chart-x-col"
               value={xColumn}
               onChange={(e) => setXColumn(e.target.value)}
-              className="w-full rounded-xl border border-[var(--glass-border-subtle)] bg-white/70 dark:bg-black/25 px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--ocean-blue)]"
+              className="w-full rounded-lg border border-[var(--glass-border-subtle)] bg-white/95 dark:bg-[#083b54] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--ocean-blue)]"
             >
               {profile.columns.map((c) => (
                 <option key={c.name} value={c.name}>
@@ -322,30 +297,6 @@ export function ChartStudio({
             </select>
           </div>
 
-          {chartType !== 'scatter' && (
-            <div className="space-y-1.5 px-2">
-              <label
-                htmlFor="chart-agg"
-                className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]"
-              >
-                Aggregation
-              </label>
-              <select
-                id="chart-agg"
-                value={aggregation}
-                onChange={(e) => setAggregation(e.target.value as AggregationType)}
-                className="w-full rounded-xl border border-[var(--glass-border-subtle)] bg-white/70 dark:bg-black/25 px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--ocean-blue)]"
-              >
-                <option value="sum">Sum</option>
-                <option value="avg">Average</option>
-                <option value="count">Count</option>
-                <option value="min">Minimum</option>
-                <option value="max">Maximum</option>
-              </select>
-            </div>
-          )}
-
-          {/* Y Axis Dropzone */}
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -353,21 +304,23 @@ export function ChartStudio({
             }}
             onDragLeave={() => setDragTarget(null)}
             onDrop={(e) => handleDrop('y', e)}
-            className={`space-y-1.5 rounded-xl p-2 transition-colors ${
-              dragTarget === 'y' ? 'bg-[var(--ocean-blue)]/14 ring-2 ring-[var(--ocean-blue)]' : ''
+            className={`space-y-1 rounded-xl p-2 border border-dashed transition-colors ${
+              dragTarget === 'y'
+                ? 'border-[var(--ocean-blue)] bg-[var(--ocean-blue)]/10'
+                : 'border-[var(--glass-border-subtle)] bg-white/60 dark:bg-[#052738]/70'
             }`}
           >
             <label
               htmlFor="chart-y-col"
-              className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]"
+              className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]"
             >
-              Y-Axis Metric (Drop Here) {chartType !== 'scatter' && aggregation === 'count' ? '(Optional)' : ''}
+              Y-Axis (Drop Here) {chartType !== 'scatter' && aggregation === 'count' ? '(Optional)' : ''}
             </label>
             <select
               id="chart-y-col"
               value={yColumn}
               onChange={(e) => setYColumn(e.target.value)}
-              className="w-full rounded-xl border border-[var(--glass-border-subtle)] bg-white/70 dark:bg-black/25 px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--ocean-blue)]"
+              className="w-full rounded-lg border border-[var(--glass-border-subtle)] bg-white/95 dark:bg-[#083b54] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--ocean-blue)]"
             >
               {chartType !== 'scatter' && aggregation === 'count' && (
                 <option value="">All rows (Row Count)</option>
@@ -380,7 +333,33 @@ export function ChartStudio({
             </select>
           </div>
 
-          {/* Filter Dropzone */}
+          {chartType !== 'scatter' ? (
+            <div className="space-y-1 rounded-xl p-2 border border-[var(--glass-border-subtle)] bg-white/60 dark:bg-[#052738]/70">
+              <label
+                htmlFor="chart-agg"
+                className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]"
+              >
+                Aggregation
+              </label>
+              <select
+                id="chart-agg"
+                value={aggregation}
+                onChange={(e) => setAggregation(e.target.value as AggregationType)}
+                className="w-full rounded-lg border border-[var(--glass-border-subtle)] bg-white/95 dark:bg-[#083b54] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--ocean-blue)]"
+              >
+                <option value="sum">Sum</option>
+                <option value="avg">Average</option>
+                <option value="count">Count</option>
+                <option value="min">Minimum</option>
+                <option value="max">Maximum</option>
+              </select>
+            </div>
+          ) : (
+            <div className="space-y-1 rounded-xl p-2 border border-[var(--glass-border-subtle)] bg-white/60 dark:bg-[#052738]/70 flex items-center text-[11px] text-[var(--text-secondary)]">
+              Scatter plots raw numeric X vs Y points directly (sampled up to 500 points).
+            </div>
+          )}
+
           <div
             onDragOver={(e) => {
               e.preventDefault();
@@ -388,99 +367,134 @@ export function ChartStudio({
             }}
             onDragLeave={() => setDragTarget(null)}
             onDrop={(e) => handleDrop('filter', e)}
-            className={`space-y-1.5 pt-2 border-t border-[var(--glass-border-subtle)] rounded-xl p-2 transition-colors ${
-              dragTarget === 'filter' ? 'bg-[var(--ocean-blue)]/14 ring-2 ring-[var(--ocean-blue)]' : ''
+            className={`space-y-1 rounded-xl p-2 border border-dashed transition-colors ${
+              dragTarget === 'filter'
+                ? 'border-[var(--ocean-blue)] bg-[var(--ocean-blue)]/10'
+                : 'border-[var(--glass-border-subtle)] bg-white/60 dark:bg-[#052738]/70'
             }`}
           >
-            <label className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-              Optional Filter (Drop Here)
+            <label className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+              Filter (Drop Here)
             </label>
-            <select
-              value={filterColumn}
-              onChange={(e) => {
-                setFilterColumn(e.target.value);
-                setFilterValue('');
-              }}
-              aria-label="Chart filter column"
-              className="w-full rounded-xl border border-[var(--glass-border-subtle)] bg-white/70 dark:bg-black/25 px-3 py-2 text-xs text-[var(--text-primary)]"
-            >
-              <option value="">No filter</option>
-              {profile.columns.map((c) => (
-                <option key={c.name} value={c.name}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            {filterColumn && (
-              <input
-                type="text"
-                value={filterValue}
-                onChange={(e) => setFilterValue(e.target.value)}
-                placeholder={`Exact value for ${filterColumn}`}
-                aria-label="Chart filter value"
-                className="w-full rounded-xl border border-[var(--glass-border-subtle)] bg-white/70 dark:bg-black/25 px-3 py-2 text-xs text-[var(--text-primary)]"
-              />
-            )}
+            <div className="flex gap-1.5">
+              <select
+                value={filterColumn}
+                onChange={(e) => {
+                  setFilterColumn(e.target.value);
+                  setFilterValue('');
+                }}
+                aria-label="Chart filter column"
+                className="flex-1 min-w-0 rounded-lg border border-[var(--glass-border-subtle)] bg-white/95 dark:bg-[#083b54] px-2 py-1.5 text-xs text-[var(--text-primary)]"
+              >
+                <option value="">None</option>
+                {profile.columns.map((c) => (
+                  <option key={c.name} value={c.name}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              {filterColumn && (
+                <input
+                  type="text"
+                  value={filterValue}
+                  onChange={(e) => setFilterValue(e.target.value)}
+                  placeholder="Value"
+                  aria-label="Chart filter value"
+                  className="w-24 rounded-lg border border-[var(--glass-border-subtle)] bg-white/95 dark:bg-[#083b54] px-2 py-1.5 text-xs text-[var(--text-primary)]"
+                />
+              )}
+            </div>
           </div>
-        </GlassPanel>
+        </div>
 
-        {/* Large Chart Preview */}
-        <GlassPanel variant="solid" className="lg:col-span-8 p-6 min-h-[440px] flex flex-col">
-          {loading ? (
-            <LoadingState message="Computing chart series..." />
-          ) : error ? (
-            <div className="flex-1 flex items-center justify-center">
-              <div className="max-w-md text-center space-y-2 p-6 rounded-2xl border border-[var(--coral)]/35 bg-[var(--coral)]/6">
-                <AlertCircle className="w-6 h-6 text-[var(--coral)] mx-auto" />
-                <h3 className="text-sm font-bold text-[var(--text-primary)]">
-                  Incompatible Chart Selection
-                </h3>
-                <p className="text-xs text-[var(--text-secondary)]">{error}</p>
+        {/* Draggable Column Pills Strip */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] mr-1">
+            Columns:
+          </span>
+          {profile.columns.map((col) => (
+            <div
+              key={col.name}
+              draggable
+              onDragStart={(e) => e.dataTransfer.setData('text/plain', col.name)}
+              className="inline-flex items-center gap-1 rounded-lg border border-[var(--glass-border-subtle)] bg-white/90 dark:bg-[#07374e] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-primary)] cursor-grab active:cursor-grabbing hover:border-[var(--ocean-blue)]"
+            >
+              <GripVertical className="w-3 h-3 text-[var(--text-muted)]" />
+              <span>{col.name}</span>
+              <span className="rounded px-1 text-[9px] font-bold uppercase bg-[var(--ocean-blue)]/12 text-[var(--ocean-blue)] dark:text-[var(--aqua)]">
+                {col.semantic_type}
+              </span>
+            </div>
+          ))}
+        </div>
+      </GlassPanel>
+
+      {/* Spacious Bright Center Chart Canvas */}
+      <GlassPanel variant="solid" className="p-5 md:p-6 min-h-[420px] flex flex-col bg-white/90 dark:bg-[#052a3c]/90">
+        {loading ? (
+          <LoadingState message="Computing chart series..." />
+        ) : error ? (
+          <div className="flex-1 flex items-center justify-center">
+            <div className="max-w-md text-center space-y-2 p-6 rounded-2xl border border-[var(--coral)]/35 bg-[var(--coral)]/6">
+              <AlertCircle className="w-6 h-6 text-[var(--coral)] mx-auto" />
+              <h3 className="text-sm font-bold text-[var(--text-primary)]">
+                Incompatible Chart Selection
+              </h3>
+              <p className="text-xs text-[var(--text-secondary)]">{error}</p>
+            </div>
+          </div>
+        ) : chartData ? (
+          <>
+            <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
+              <div>
+                <h2 className="text-base font-bold text-[var(--text-primary)]">
+                  {chartData.title}
+                </h2>
+                <p className="text-xs text-[var(--text-secondary)]">
+                  {chartData.x_label} vs {chartData.y_label} · {chartData.total_points} point
+                  {chartData.total_points === 1 ? '' : 's'}
+                  {chartType === 'bar' || chartType === 'pie'
+                    ? ' · Click any slice/bar to cross-filter'
+                    : ''}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {onAskAboutChart && (
+                  <button
+                    type="button"
+                    onClick={onAskAboutChart}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[var(--ocean-deep)] text-[var(--pearl)] px-3 py-1 text-[11px] font-semibold hover:opacity-90 cursor-pointer"
+                  >
+                    Ask Q about chart
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void handlePinChart()}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--glass-border-subtle)] bg-white/80 dark:bg-[#07374e] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--ocean-blue)]/10 cursor-pointer"
+                >
+                  <Pin className="w-3 h-3" />
+                  Pin
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportSvg}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--glass-border-subtle)] bg-white/80 dark:bg-[#07374e] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--ocean-blue)]/10 cursor-pointer"
+                >
+                  <Download className="w-3 h-3" />
+                  SVG
+                </button>
+                {chartData.sampled_or_truncated && chartData.disclosure && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--amber)]/15 text-[var(--amber)] px-3 py-1 text-[11px] font-semibold">
+                    <Info className="w-3.5 h-3.5" />
+                    {chartData.disclosure}
+                  </span>
+                )}
               </div>
             </div>
-          ) : chartData ? (
-            <>
-              <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
-                <div>
-                  <h2 className="text-base font-bold text-[var(--text-primary)]">
-                    {chartData.title}
-                  </h2>
-                  <p className="text-xs text-[var(--text-secondary)]">
-                    {chartData.x_label} vs {chartData.y_label} · {chartData.total_points} point
-                    {chartData.total_points === 1 ? '' : 's'}
-                    {chartType === 'bar' || chartType === 'pie'
-                      ? ' · Click any slice/bar to cross-filter'
-                      : ''}
-                  </p>
-                </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void handlePinChart()}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--glass-border)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--ocean-blue)]/10 cursor-pointer"
-                  >
-                    <Pin className="w-3 h-3" />
-                    Pin
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleExportSvg}
-                    className="inline-flex items-center gap-1 rounded-lg border border-[var(--glass-border)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--ocean-blue)]/10 cursor-pointer"
-                  >
-                    <Download className="w-3 h-3" />
-                    SVG
-                  </button>
-                  {chartData.sampled_or_truncated && chartData.disclosure && (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--amber)]/15 text-[var(--amber)] px-3 py-1 text-[11px] font-semibold">
-                      <Info className="w-3.5 h-3.5" />
-                      {chartData.disclosure}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div ref={chartContainerRef} className="flex-1 min-h-[340px] w-full">
+            <div ref={chartContainerRef} className="flex-1 min-h-[340px] w-full">
                 <ResponsiveContainer width="100%" height={350}>
                   {chartData.chart_type === 'bar' ? (
                     <BarChart data={chartData.data} margin={{ top: 10, right: 20, left: 10, bottom: 24 }}>
@@ -602,10 +616,9 @@ export function ChartStudio({
                   )}
                 </ResponsiveContainer>
               </div>
-            </>
-          ) : null}
-        </GlassPanel>
-      </div>
+          </>
+        ) : null}
+      </GlassPanel>
     </div>
   );
 }

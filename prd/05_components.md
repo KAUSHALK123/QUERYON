@@ -25,8 +25,8 @@
 - **How it works:** Computes `Q1`, `Q3`, and `IQR = Q3 - Q1` on suitable numeric columns (skipping IDs, constant columns, and columns with `< 4` values) and flags values outside `[Q1 - 1.5*IQR, Q3 + 1.5*IQR]`.
 
 ## 6. Liquid Glass Frontend (`frontend/src/`)
-- **What it does:** Provides the single-workspace QUERYON interface (Upload, Analytics Overview, Data Explorer with row+column scoping, drag-and-drop Chart Studio, Data Quality, and sticky bottom-right `FloatingAssistant.tsx` Q drawer) with light/dark ocean glass themes and zero client-side analytical math.
-- **How it works:** Uses React + TypeScript + Tailwind CSS + Recharts + Lucide React, communicating with FastAPI via `frontend/src/services/api.ts` using a persistent `X-Session-ID` header.
+- **What it does:** Provides a Julius-inspired 3-zone QUERYON layout: clean horizontal top header, slim left `WorkspaceSidebarRail.tsx` (`Chart Studio`, `Overview`, `Data Explorer`, `Data Quality`, `Upload CSV`), spacious bright center canvas (defaulting to Chart Studio), and a non-sticky right-edge `Q` toggle opening a dedicated adjacent Right AI Sidebar (`FloatingAssistant.tsx`) with light/dark ocean glass contrast (`@custom-variant dark` on `[data-theme="dark"]`).
+- **How it works:** Uses React + TypeScript + Tailwind CSS v4 + Recharts + Lucide React, communicating with FastAPI via `frontend/src/services/api.ts` using `X-Session-ID`. Zero client-side math and zero fixed/sticky overlay blocking.
 
 ## 7. Hybrid NLP, Dataset Intelligence & Sticky Conversation Memory (`backend/app/nlp/`, `intelligence.py`, `chat_store.py`)
 - **What it does:** Answers descriptive, chart-aware, statistical, and natural-language SQL queries using deterministic rules + RapidFuzz + cached `DatasetIntelligenceProfile` first (`0` LLM calls), falling back to an OpenAI-compatible structured tool-calling planner only when needed, with 1 SQLite-persisted conversation per `(session_id, dataset_id)`.
