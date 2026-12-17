@@ -244,7 +244,7 @@ export function FloatingAssistant({
     return (
       <aside
         aria-label="Queryon AI Sidebar Toggle"
-        className="w-full lg:w-14 shrink-0 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-cyan-900/50 bg-[#F3F8FA] dark:bg-[#052434] p-2 flex flex-row lg:flex-col items-center justify-between lg:justify-start gap-2"
+        className="w-full lg:w-14 lg:h-full shrink-0 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-cyan-900/50 bg-[#F3F8FA] dark:bg-[#052434] p-2 flex flex-row lg:flex-col items-center justify-between lg:justify-start gap-2"
       >
         <button
           type="button"
@@ -268,11 +268,11 @@ export function FloatingAssistant({
     );
   }
 
-  // Expanded State: Dedicated Adjacent Right AI Sidebar (flush full-height, never floating/sticky)
+  // Expanded State: Dedicated Adjacent Right AI Sidebar (viewport-height locked so chat input is always visible)
   return (
     <aside
       aria-label="Queryon Dedicated AI Sidebar"
-      className={`w-full shrink-0 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-cyan-900/50 bg-[#F7FBFC] dark:bg-[#052536] flex flex-col overflow-hidden transition-all duration-200 h-[640px] lg:h-auto lg:min-h-[calc(100vh-57px)] ${
+      className={`w-full shrink-0 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-cyan-900/50 bg-[#F7FBFC] dark:bg-[#052536] flex flex-col overflow-hidden transition-all duration-200 h-[580px] lg:h-full min-h-0 ${
         expandedWidth ? 'lg:w-[500px] xl:w-[560px]' : 'lg:w-[375px] xl:w-[410px]'
       }`}
     >
@@ -409,7 +409,7 @@ export function FloatingAssistant({
       </div>
 
       {/* Scrollable Conversation History */}
-      <div className="flex-1 overflow-y-auto p-3.5 space-y-3 bg-white/55 dark:bg-[#042535]/75">
+      <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-3 bg-white/55 dark:bg-[#042535]/75">
         {!profile ? (
           <div className="py-12 text-center space-y-2">
             <Terminal className="w-6 h-6 text-[var(--ocean-blue)] mx-auto" />

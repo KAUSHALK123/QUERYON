@@ -190,7 +190,7 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen w-full flex flex-col bg-[#F5F9FB] dark:bg-[#041D2A] text-[var(--text-primary)]">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden w-full flex flex-col bg-[#F5F9FB] dark:bg-[#041D2A] text-[var(--text-primary)]">
       <FloatingNavigation
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -207,7 +207,7 @@ export function App() {
         onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
       />
 
-      <div className="flex-1 flex flex-col lg:flex-row w-full min-w-0">
+      <div className="flex-1 flex flex-col lg:flex-row w-full min-w-0 lg:min-h-0 lg:overflow-hidden">
         {/* Left Slim Workspace Rail (flush full-height) */}
         <WorkspaceSidebarRail
           activeTab={activeTab}
@@ -215,8 +215,8 @@ export function App() {
           hasDataset={Boolean(activeProfile)}
         />
 
-        {/* Full-Height Spacious Center Canvas (Chart Studio & active views) */}
-        <main className="flex-1 min-w-0 bg-white dark:bg-[#041E2B] p-4 md:p-6">
+        {/* Full-Height Independently Scrollable Center Canvas (Chart Studio & active views) */}
+        <main className="flex-1 min-w-0 bg-white dark:bg-[#041E2B] lg:h-full lg:overflow-y-auto p-4 md:p-6">
             {loadingInitial ? (
               <LoadingState message="Connecting to QUERYON workspace..." />
             ) : activeTab === 'upload' ? (

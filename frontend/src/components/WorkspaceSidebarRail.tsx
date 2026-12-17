@@ -34,7 +34,7 @@ export function WorkspaceSidebarRail({
   return (
     <aside
       aria-label="Workspace navigation rail"
-      className={`shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-cyan-900/50 bg-[#F3F8FA] dark:bg-[#052434] p-2 flex flex-row lg:flex-col items-center lg:items-stretch justify-between lg:justify-start gap-1.5 transition-all duration-200 ${
+      className={`shrink-0 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-cyan-900/50 bg-[#F3F8FA] dark:bg-[#052434] lg:h-full lg:overflow-y-auto p-2 flex flex-row lg:flex-col items-center lg:items-stretch justify-between lg:justify-start gap-1.5 transition-all duration-200 ${
         expanded ? 'lg:w-44' : 'lg:w-14'
       }`}
     >
