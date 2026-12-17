@@ -5,9 +5,11 @@ import {
   Database,
   FileSpreadsheet,
   FolderOpen,
+  GitMerge,
   UploadCloud,
 } from 'lucide-react';
 import {
+  joinDatasets,
   listSampleDatasets,
   loadSampleDataset,
   uploadCsvFiles,
@@ -18,11 +20,13 @@ import { GlassPanel } from './GlassPanel';
 interface UploadWorkspaceProps {
   onDatasetsAdded: (profiles: DatasetProfile[]) => void;
   existingCount: number;
+  datasets?: DatasetProfile[];
 }
 
 export function UploadWorkspace({
   onDatasetsAdded,
   existingCount,
+  datasets = [],
 }: UploadWorkspaceProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -32,6 +36,59 @@ export function UploadWorkspace({
   const [partialErrors, setPartialErrors] = useState<{ filename: string; error: string }[]>([]);
   const [samples, setSamples] = useState<SampleDatasetInfo[]>([]);
   const [loadingSample, setLoadingSample] = useState<string | null>(null);
+  const [leftId, setLeftId] = useState('');
+  const [rightId, setRightId] = useState('');
+  const [leftCol, setLeftCol] = useState('');
+  const [rightCol, setRightCol] = useState('');
+  const [joinType, setJoinType] = useState<'inner' | 'left'>('inner');
+  const [joining, setJoining] = useState(false);
+  const [joinWarnings, setJoinWarnings] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (datasets.length >= 2) {
+      const l = datasets[0];
+      const r = datasets[1];
+      setLeftId((prev) => (datasets.some((d) => d.dataset_id === prev) ? prev : l.dataset_id));
+      setRightId((prev) => (datasets.some((d) => d.dataset_id === prev) ? prev : r.dataset_id));
+    }
+  }, [datasets]);
+
+  const leftDs = datasets.find((d) => d.dataset_id === leftId) ?? datasets[0];
+  const rightDs = datasets.find((d) => d.dataset_id === rightId) ?? datasets[1];
+
+  useEffect(() => {
+    if (leftDs && (!leftCol || !leftDs.columns.some((c) => c.name === leftCol))) {
+      setLeftCol(leftDs.columns[0]?.name || '');
+    }
+  }, [leftDs, leftCol]);
+
+  useEffect(() => {
+    if (rightDs && (!rightCol || !rightDs.columns.some((c) => c.name === rightCol))) {
+      setRightCol(rightDs.columns[0]?.name || '');
+    }
+  }, [rightDs, rightCol]);
+
+  async function handleJoin() {
+    if (!leftDs || !rightDs || !leftCol || !rightCol) return;
+    setJoining(true);
+    setErrorMsg(null);
+    setJoinWarnings([]);
+    try {
+      const res = await joinDatasets({
+        left_dataset_id: leftDs.dataset_id,
+        right_dataset_id: rightDs.dataset_id,
+        left_column: leftCol,
+        right_column: rightCol,
+        join_type: joinType,
+      });
+      setJoinWarnings(res.warnings);
+      onDatasetsAdded([res.dataset]);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Join failed.');
+    } finally {
+      setJoining(false);
+    }
+  }
 
   useEffect(() => {
     listSampleDatasets()
@@ -258,6 +315,94 @@ export function UploadWorkspace({
                 </button>
               );
             })}
+          </div>
+        </GlassPanel>
+      )}
+
+      {datasets.length >= 2 && leftDs && rightDs && (
+        <GlassPanel variant="solid" className="p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <GitMerge className="w-4 h-4 text-[var(--ocean-blue)]" />
+            <h3 className="text-sm font-bold text-[var(--text-primary)]">
+              Multi-File DuckDB Join Builder
+            </h3>
+          </div>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Explicitly join two uploaded datasets on matching key columns without altering the originals.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+            <select
+              value={leftDs.dataset_id}
+              onChange={(e) => setLeftId(e.target.value)}
+              aria-label="Left dataset"
+              className="rounded-xl border border-[var(--glass-border-subtle)] bg-white/70 dark:bg-black/25 px-2.5 py-2 text-xs"
+            >
+              {datasets.map((d) => (
+                <option key={d.dataset_id} value={d.dataset_id}>
+                  Left: {d.filename}
+                </option>
+              ))}
+            </select>
+            <select
+              value={leftCol}
+              onChange={(e) => setLeftCol(e.target.value)}
+              aria-label="Left join column"
+              className="rounded-xl border border-[var(--glass-border-subtle)] bg-white/70 dark:bg-black/25 px-2.5 py-2 text-xs"
+            >
+              {leftDs.columns.map((c) => (
+                <option key={c.name} value={c.name}>
+                  {c.name} ({c.semantic_type})
+                </option>
+              ))}
+            </select>
+            <select
+              value={joinType}
+              onChange={(e) => setJoinType(e.target.value as 'inner' | 'left')}
+              aria-label="Join type"
+              className="rounded-xl border border-[var(--glass-border-subtle)] bg-white/70 dark:bg-black/25 px-2.5 py-2 text-xs font-semibold"
+            >
+              <option value="inner">INNER JOIN</option>
+              <option value="left">LEFT JOIN</option>
+            </select>
+            <select
+              value={rightDs.dataset_id}
+              onChange={(e) => setRightId(e.target.value)}
+              aria-label="Right dataset"
+              className="rounded-xl border border-[var(--glass-border-subtle)] bg-white/70 dark:bg-black/25 px-2.5 py-2 text-xs"
+            >
+              {datasets.map((d) => (
+                <option key={d.dataset_id} value={d.dataset_id}>
+                  Right: {d.filename}
+                </option>
+              ))}
+            </select>
+            <select
+              value={rightCol}
+              onChange={(e) => setRightCol(e.target.value)}
+              aria-label="Right join column"
+              className="rounded-xl border border-[var(--glass-border-subtle)] bg-white/70 dark:bg-black/25 px-2.5 py-2 text-xs"
+            >
+              {rightDs.columns.map((c) => (
+                <option key={c.name} value={c.name}>
+                  {c.name} ({c.semantic_type})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={joining || leftDs.dataset_id === rightDs.dataset_id}
+              onClick={() => void handleJoin()}
+              className="rounded-xl bg-[var(--ocean-deep)] text-[var(--pearl)] px-4 py-2 text-xs font-semibold hover:opacity-90 disabled:opacity-45 cursor-pointer"
+            >
+              {joining ? 'Joining...' : 'Create Joined Dataset'}
+            </button>
+            {joinWarnings.map((w, i) => (
+              <span key={i} className="text-xs text-[var(--amber)] font-medium">
+                {w}
+              </span>
+            ))}
           </div>
         </GlassPanel>
       )}

@@ -1,17 +1,26 @@
+import { useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
   Copy,
   Info,
   ShieldAlert,
+  Sparkles,
 } from 'lucide-react';
-import type { AnomalyResponse, DataQualityResponse } from '../types/api';
+import { cleanDataset } from '../services/api';
+import type {
+  AnomalyResponse,
+  CleaningSummary,
+  DataQualityResponse,
+  DatasetProfile,
+} from '../types/api';
 import { GlassPanel } from './GlassPanel';
 import { KPICard } from './KPICard';
 
 interface DataQualityViewProps {
   quality: DataQualityResponse;
   anomalies: AnomalyResponse;
+  onCleanedDatasetCreated?: (profile: DatasetProfile) => void;
 }
 
 const SEVERITY_BADGE: Record<string, string> = {
@@ -20,7 +29,36 @@ const SEVERITY_BADGE: Record<string, string> = {
   info: 'bg-[var(--teal)]/12 text-[var(--teal)]',
 };
 
-export function DataQualityView({ quality, anomalies }: DataQualityViewProps) {
+export function DataQualityView({
+  quality,
+  anomalies,
+  onCleanedDatasetCreated,
+}: DataQualityViewProps) {
+  const [dropDupes, setDropDupes] = useState(true);
+  const [trimWs, setTrimWs] = useState(true);
+  const [fillNum, setFillNum] = useState<'none' | 'mean' | 'median'>('none');
+  const [cleanPreview, setCleanPreview] = useState<CleaningSummary | null>(null);
+  const [cleaningBusy, setCleaningBusy] = useState(false);
+
+  async function runCleaning(previewOnly: boolean) {
+    setCleaningBusy(true);
+    try {
+      const res = await cleanDataset(quality.dataset_id, {
+        drop_duplicates: dropDupes,
+        trim_whitespace: trimWs,
+        fillna_numeric: fillNum === 'none' ? null : fillNum,
+        fillna_categorical_value: null,
+        drop_columns: [],
+        preview_only: previewOnly,
+      });
+      setCleanPreview(res.summary);
+      if (!previewOnly && res.dataset) {
+        onCleanedDatasetCreated?.(res.dataset);
+      }
+    } finally {
+      setCleaningBusy(false);
+    }
+  }
   return (
     <div className="space-y-5">
       {/* Top Health KPIs */}
@@ -198,6 +236,85 @@ export function DataQualityView({ quality, anomalies }: DataQualityViewProps) {
                 </span>
               ))}
             </div>
+          </div>
+        )}
+      </GlassPanel>
+
+      {/* Non-Destructive Data Cleaning Workspace */}
+      <GlassPanel variant="solid" className="p-5 space-y-3">
+        <div className="flex items-center gap-2">
+          <Sparkles className="w-4 h-4 text-[var(--ocean-blue)]" />
+          <h2 className="text-sm font-bold text-[var(--text-primary)]">
+            Non-Destructive Data Cleaning Workspace
+          </h2>
+        </div>
+        <p className="text-xs text-[var(--text-secondary)]">
+          Preview transformations and save a separate cleaned dataset copy—your original CSV is never modified.
+        </p>
+
+        <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--text-primary)]">
+          <label className="inline-flex items-center gap-1.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={dropDupes}
+              onChange={(e) => setDropDupes(e.target.checked)}
+            />
+            Remove duplicate rows
+          </label>
+          <label className="inline-flex items-center gap-1.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={trimWs}
+              onChange={(e) => setTrimWs(e.target.checked)}
+            />
+            Trim text whitespace
+          </label>
+          <label className="inline-flex items-center gap-1.5">
+            <span>Fill missing numbers:</span>
+            <select
+              value={fillNum}
+              onChange={(e) => setFillNum(e.target.value as 'none' | 'mean' | 'median')}
+              className="rounded-lg border border-[var(--glass-border-subtle)] bg-white/70 dark:bg-black/25 px-2 py-1 text-xs"
+            >
+              <option value="none">Keep missing</option>
+              <option value="mean">Column Mean</option>
+              <option value="median">Column Median</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            disabled={cleaningBusy}
+            onClick={() => void runCleaning(true)}
+            className="rounded-xl border border-[var(--glass-border)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--ocean-blue)]/10 cursor-pointer"
+          >
+            Preview Changes
+          </button>
+          <button
+            type="button"
+            disabled={cleaningBusy}
+            onClick={() => void runCleaning(false)}
+            className="rounded-xl bg-[var(--ocean-deep)] text-[var(--pearl)] px-3.5 py-1.5 text-xs font-semibold hover:opacity-90 cursor-pointer"
+          >
+            Save Cleaned Copy
+          </button>
+        </div>
+
+        {cleanPreview && (
+          <div className="rounded-xl bg-[var(--text-primary)]/[0.04] p-3 text-xs space-y-1 text-[var(--text-secondary)]">
+            <div>
+              Rows: <strong>{cleanPreview.original_rows}</strong> →{' '}
+              <strong>{cleanPreview.cleaned_rows}</strong> · Missing cells:{' '}
+              <strong>{cleanPreview.original_missing}</strong> →{' '}
+              <strong>{cleanPreview.cleaned_missing}</strong> · Duplicates:{' '}
+              <strong>{cleanPreview.original_duplicates}</strong> →{' '}
+              <strong>{cleanPreview.cleaned_duplicates}</strong>
+            </div>
+            {cleanPreview.actions_applied.length > 0 && (
+              <div>Actions: {cleanPreview.actions_applied.join(' | ')}</div>
+            )}
           </div>
         )}
       </GlassPanel>

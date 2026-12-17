@@ -31,19 +31,19 @@
 
 ## Phase 4 — Interactive Analytics, Bonus Features & Optimization
 - **Objective:** Power BI-style drag-and-drop Chart Studio, selected rows/columns scope, chart cross-filtering, custom pinned dashboard, multi-file joins, non-destructive data cleaning, HTML/CSV/SQL exports, query caching, LLM usage dashboard, structured logging, correlation analysis, and 30+ question evaluation.
-- **Estimated Effort:** 3–4 h | **Dependencies:** Phase 3 | **Status:** `NOT STARTED`
-- [ ] 4.1 Drag-and-drop Chart Studio (`ChartStudio.tsx`)
-- [ ] 4.2 Selected rows & columns analysis (`DataExplorer.tsx` + backend scope filter)
-- [ ] 4.3 Interactive chart cross-filtering (`App.tsx` shared filters)
-- [ ] 4.4 Custom dashboard pinning (`chat_store.py` SQLite table + `PinnedDashboard.tsx`)
-- [ ] 4.5–4.6 Smart suggested questions & answer actions (visualize, change chart, pin, copy SQL, export CSV)
-- [ ] 4.7 Multi-file DuckDB join builder (`services/joiner.py`)
-- [ ] 4.8 Non-destructive data cleaning workspace (`services/cleaner.py`)
-- [ ] 4.9 Level 1–3 Export reports (CSV, SQL, self-contained HTML print-to-PDF) (`services/exporter.py`)
-- [ ] 4.10 Session & dataset-version-scoped query cache (`nlp/cache.py`)
-- [ ] 4.11 & 4.13 LLM usage/performance panel & structured Python logging (`logging_config.py`)
-- [ ] 4.14–4.15 Correlation analysis (`services/analytics.py`) & 30+ question evaluation suite (`test_evaluation.py`)
-- [ ] 4.16–4.18 `HOLD`: Forecasting, genuine semantic search, authentication, scheduled email automation (document only unless time remains)
+- **Estimated Effort:** 3–4 h | **Dependencies:** Phase 3 | **Status:** `TESTED` (`28/28` pytest + 30-question benchmark + `vite build` pass)
+- [x] (`TESTED` build) 4.1 Drag-and-drop Chart Studio (`ChartStudio.tsx`)
+- [x] (`TESTED`) 4.2 Selected rows & columns analysis (`DataExplorer.tsx` + backend `_row_id` & scope filter)
+- [x] (`TESTED` build) 4.3 Interactive chart cross-filtering (`App.tsx` shared filters)
+- [x] (`TESTED`) 4.4 Custom dashboard pinning (`chat_store.py` SQLite table + `routes/pins.py`)
+- [x] (`TESTED` build) 4.5–4.6 Smart suggested questions & answer actions (switch chart type, pin, copy SQL, export CSV)
+- [x] (`TESTED`) 4.7 Multi-file DuckDB join builder (`services/joiner.py`)
+- [x] (`TESTED`) 4.8 Non-destructive data cleaning workspace (`services/cleaner.py`)
+- [x] (`TESTED`) 4.9 Level 1–3 Export reports (CSV, SVG, SQL, self-contained HTML print-to-PDF) (`services/exporter.py`)
+- [x] (`TESTED`) 4.10 Session & dataset-version-scoped query cache (`nlp/cache.py`)
+- [x] (`TESTED`) 4.11 & 4.13 LLM usage/performance panel & structured Python logging (`logging_config.py`)
+- [x] (`TESTED`) 4.14–4.15 Correlation analysis (`services/analytics.py`) & 30-question evaluation suite (`test_phase4.py`)
+- [ ] (`HOLD`) 4.12, 4.16–4.18 `HOLD`: Streaming responses, Forecasting, genuine Semantic Search, Enterprise Authentication, Scheduled email automation
 
 ## Phase 5 — Final Testing, Reliability & Submission
 - **Objective:** Complete assignment audit, full regression + security tests, UI polish check, production README + demo script + Docker support, `INTERVIEW_PREP.md` Phase 5 section, local commit.

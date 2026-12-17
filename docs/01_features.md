@@ -27,19 +27,19 @@
 
 | Assignment Bonus | Target Phase | Priority | Implementation Technique & Libraries | Current Status |
 |---|---|---|---|---|
-| **Multi-file analysis** | Phase 4 | `SHOULD` | DuckDB `INNER` / `LEFT JOIN` builder with key validation | `NOT STARTED` |
-| **Dashboard generation** | Phase 1 + 4 | `SHOULD` | Adaptive dashboard (P1) + SQLite custom pinned dashboard (P4) | `PARTIALLY IMPLEMENTED` |
-| **Data quality checks** | Phase 1 + 4 | `SHOULD` | Missing %, duplicates, constant/mixed types (P1) + cleaning (P4) | `TESTED` (P1) |
+| **Multi-file analysis** | Phase 4 | `SHOULD` | DuckDB `INNER` / `LEFT JOIN` builder with key validation (`services/joiner.py`) | `TESTED` |
+| **Dashboard generation** | Phase 1 + 4 | `SHOULD` | Adaptive dashboard (P1) + SQLite custom pinned dashboard (P4) | `TESTED` |
+| **Data quality checks** | Phase 1 + 4 | `SHOULD` | Missing %, duplicates, constant/mixed types (P1) + non-destructive cleaning (P4) | `TESTED` |
 | **Forecasting** | Phase 4 | `HOLD` | Simple baseline deferred unless mandatory scope finishes early | `HOLD` |
-| **Agentic workflows** | Phase 3 | `SHOULD` | Controlled multi-step tool loop (`max_tool_calls`, visible stages) | `NOT STARTED` |
+| **Agentic workflows** | Phase 3 | `SHOULD` | Controlled multi-step tool loop (`max_tool_calls=4`, visible stages) | `TESTED` |
 | **Tool calling** | Phase 2 + 3 | `SHOULD` | `openai` structured tool calling (`submit_query_plan` + agent tools) | `TESTED` (Mock P2) |
 | **Semantic search** | Phase 4 | `HOLD` | Deferred (RapidFuzz is string similarity, not semantic search) | `HOLD` |
-| **Caching** | Phase 4 | `SHOULD` | Session + dataset-version-scoped result cache with invalidation | `NOT STARTED` |
+| **Caching** | Phase 4 | `SHOULD` | Session + dataset-version-scoped result cache with invalidation (`nlp/cache.py`) | `TESTED` |
 | **Authentication** | Phase 4 | `HOLD` | Deferred (browser `X-Session-ID` ownership checks used instead) | `HOLD` |
-| **Export reports** | Phase 4 | `SHOULD` | CSV table export, SQL export, self-contained HTML print-to-PDF report | `NOT STARTED` |
-| **Streaming responses** | Phase 4 | `SHOULD` (if practical) | SSE real stage/token events or `HOLD` if unnecessary | `NOT STARTED` |
-| **Observability / Logging** | Phase 4 | `SHOULD` | Python `logging` structured logs (no CSV rows or API keys) | `NOT STARTED` |
-| **Evaluation framework** | Phase 2 + 4 + 5 | `SHOULD` | 10-question benchmark (P2) expanded to 30+ questions (P4) | `TESTED` (10-q P2) |
+| **Export reports** | Phase 4 | `SHOULD` | CSV table export, SVG chart export, SQL export, self-contained HTML print-to-PDF report | `TESTED` |
+| **Streaming responses** | Phase 4 | `HOLD` | Kept on `HOLD` in favor of reliable non-streaming responses without artificial typing animation | `HOLD` |
+| **Observability / Logging** | Phase 4 | `SHOULD` | Python `logging` structured logs to `data/logs/queryon.log` (no CSV rows or API keys) | `TESTED` |
+| **Evaluation framework** | Phase 2 + 4 + 5 | `SHOULD` | 30-question representative benchmark across 3 sample CSVs | `TESTED` |
 
 ---
 

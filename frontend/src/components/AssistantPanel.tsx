@@ -10,10 +10,12 @@ import {
   Download,
   Edit3,
   MessageSquarePlus,
+  Pin,
   Send,
   Terminal,
   Trash2,
   Wrench,
+  X,
 } from 'lucide-react';
 import {
   Bar,
@@ -32,6 +34,7 @@ import {
 import {
   attachDatasetToChat,
   createChat,
+  createPin,
   deleteChat,
   getDatasetSuggestions,
   listChats,
@@ -40,6 +43,7 @@ import {
 } from '../services/api';
 import type {
   AnalysisMode,
+  ChartType,
   ChatWorkspace,
   DatasetProfile,
   QueryResponse,
@@ -50,6 +54,9 @@ interface AssistantPanelProps {
   profile: DatasetProfile;
   datasets: DatasetProfile[];
   onSelectDataset: (datasetId: string) => void;
+  selectedRowIds?: number[];
+  onClearSelectedRows?: () => void;
+  onPinned?: (msg: string) => void;
   initialQuestion?: string | null;
   onConsumeInitialQuestion?: () => void;
 }
@@ -104,6 +111,9 @@ export function AssistantPanel({
   profile,
   datasets,
   onSelectDataset,
+  selectedRowIds = [],
+  onClearSelectedRows,
+  onPinned,
   initialQuestion,
   onConsumeInitialQuestion,
 }: AssistantPanelProps) {
@@ -116,6 +126,7 @@ export function AssistantPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expandedEvidence, setExpandedEvidence] = useState<Record<number, boolean>>({});
+  const [chartOverride, setChartOverride] = useState<Record<number, ChartType>>({});
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameText, setRenameText] = useState('');
@@ -257,6 +268,8 @@ export function AssistantPanel({
       const res = await queryDataset(profile.dataset_id, trimmed, {
         mode,
         chat_id: targetChatId,
+        scope: selectedRowIds.length > 0 ? 'selected' : 'entire',
+        selected_row_indices: selectedRowIds,
       });
       setHistory((prev) => [res, ...prev]);
       setQuestion('');
@@ -410,9 +423,28 @@ export function AssistantPanel({
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/30 dark:bg-black/25 border border-[var(--glass-border)] px-3 py-1 text-[11px] font-semibold text-[var(--text-secondary)]">
             <Cpu className="w-3.5 h-3.5 text-[var(--ocean-blue)]" />
-            {mode === 'local' ? '0 LLM Calls Guaranteed' : 'DuckDB + Grounded Context'}
+            {selectedRowIds.length > 0
+              ? `Scope: ${selectedRowIds.length} Selected Rows`
+              : mode === 'local'
+                ? '0 LLM Calls Guaranteed'
+                : 'DuckDB + Grounded Context'}
           </span>
         </div>
+
+        {selectedRowIds.length > 0 && (
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--ocean-blue)]/10 border border-[var(--ocean-blue)]/30 px-3 py-1.5 text-xs">
+            <span>
+              Analyzing <strong>{selectedRowIds.length}</strong> selected row(s) from Data Explorer
+            </span>
+            <button
+              type="button"
+              onClick={() => onClearSelectedRows?.()}
+              className="inline-flex items-center gap-1 font-semibold text-[var(--ocean-deep)] dark:text-[var(--aqua)] cursor-pointer"
+            >
+              Reset to Entire Dataset <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         <form
           onSubmit={(e) => {
@@ -577,10 +609,29 @@ export function AssistantPanel({
                   </div>
                 )}
 
-                {item.chart && item.chart.data.length > 0 && (
-                  <div className="h-56 w-full pt-2">
+                {item.chart && item.chart.data.length > 0 && (() => {
+                  const activeChartType = chartOverride[idx] ?? item.chart.chart_type;
+                  return (
+                  <div className="space-y-2 pt-2">
+                    <div className="flex items-center justify-end gap-1">
+                      {(['bar', 'line', 'pie'] as ChartType[]).map((ct) => (
+                        <button
+                          key={ct}
+                          type="button"
+                          onClick={() => setChartOverride((p) => ({ ...p, [idx]: ct }))}
+                          className={`rounded-md px-2 py-0.5 text-[10px] font-bold uppercase cursor-pointer ${
+                            activeChartType === ct
+                              ? 'bg-[var(--ocean-deep)] text-[var(--pearl)]'
+                              : 'bg-[var(--text-primary)]/6 text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          {ct}
+                        </button>
+                      ))}
+                    </div>
+                  <div className="h-56 w-full">
                     <ResponsiveContainer width="100%" height="100%">
-                      {item.chart.chart_type === 'line' ? (
+                      {activeChartType === 'line' ? (
                         <LineChart data={item.chart.data}>
                           <CartesianGrid strokeDasharray="3 3" stroke="rgba(16,45,56,0.1)" />
                           <XAxis dataKey="x" tick={{ fontSize: 11, fill: '#3D6777' }} />
@@ -588,7 +639,7 @@ export function AssistantPanel({
                           <Tooltip />
                           <Line type="monotone" dataKey="y" stroke="#087EA4" strokeWidth={2.5} />
                         </LineChart>
-                      ) : item.chart.chart_type === 'pie' ? (
+                      ) : activeChartType === 'pie' ? (
                         <PieChart>
                           <Tooltip />
                           <Pie data={item.chart.data} dataKey="y" nameKey="x" cx="50%" cy="50%" outerRadius={80}>
@@ -608,7 +659,9 @@ export function AssistantPanel({
                       )}
                     </ResponsiveContainer>
                   </div>
-                )}
+                  </div>
+                  );
+                })()}
 
                 {/* Actions + Expandable "How this was calculated" Provenance Panel */}
                 <div className="pt-2 border-t border-[var(--glass-border-subtle)] space-y-3">
@@ -630,6 +683,21 @@ export function AssistantPanel({
                     </button>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void createPin({
+                            dataset_id: profile.dataset_id,
+                            title: item.question,
+                            item_type: 'answer',
+                            payload: { answer: item.answer },
+                          }).then(() => onPinned?.('Pinned answer to Overview.'));
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--glass-border)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--ocean-blue)]/10 cursor-pointer"
+                      >
+                        <Pin className="w-3 h-3" />
+                        Pin
+                      </button>
                       {item.rows.length > 0 && item.columns.length > 0 && (
                         <button
                           type="button"

@@ -2,8 +2,12 @@ import {
   AlertTriangle,
   Copy,
   Database,
+  Download,
   Layers,
+  Pin,
+  Trash2,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import {
   Bar,
@@ -16,11 +20,15 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { downloadHtmlReport } from '../services/api';
 import type {
   AnomalyResponse,
+  CorrelationResponse,
   DashboardResponse,
   DatasetProfile,
   InsightsResponse,
+  LLMUsageSummary,
+  PinnedItem,
 } from '../types/api';
 import { GlassPanel } from './GlassPanel';
 import { KPICard } from './KPICard';
@@ -30,6 +38,12 @@ interface AnalyticsOverviewProps {
   dashboard: DashboardResponse;
   anomalies: AnomalyResponse;
   insights?: InsightsResponse | null;
+  correlation?: CorrelationResponse | null;
+  usage?: LLMUsageSummary | null;
+  pins?: PinnedItem[];
+  onDeletePin?: (pinId: string) => void;
+  sharedFilter?: { column: string; value: string } | null;
+  onApplySharedFilter?: (filter: { column: string; value: string } | null) => void;
   onNavigateTab: (tab: 'explorer' | 'charts' | 'quality') => void;
 }
 
@@ -38,6 +52,12 @@ export function AnalyticsOverview({
   dashboard,
   anomalies,
   insights,
+  correlation,
+  usage,
+  pins = [],
+  onDeletePin,
+  sharedFilter,
+  onApplySharedFilter,
   onNavigateTab,
 }: AnalyticsOverviewProps) {
   const primaryTrend = dashboard.time_trends[0] ?? null;
@@ -45,6 +65,30 @@ export function AnalyticsOverview({
 
   return (
     <div className="space-y-5">
+      {/* Shared Cross-Filter & Export Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {sharedFilter && (
+            <button
+              type="button"
+              onClick={() => onApplySharedFilter?.(null)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ocean-deep)] text-[var(--pearl)] px-3 py-1 text-xs font-semibold cursor-pointer"
+            >
+              Active Cross-Filter: {sharedFilter.column} = {sharedFilter.value}
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void downloadHtmlReport(profile.dataset_id, profile.filename)}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ocean-deep)] text-[var(--pearl)] px-3.5 py-1.5 text-xs font-semibold hover:opacity-90 cursor-pointer"
+        >
+          <Download className="w-3.5 h-3.5" />
+          Export HTML Report (Print / PDF)
+        </button>
+      </div>
       {/* Top Asymmetric Bento Row: Hero Summary + Primary Chart */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         <GlassPanel variant="hero" className="lg:col-span-5 p-6 flex flex-col justify-between gap-5">
@@ -333,7 +377,16 @@ export function AnalyticsOverview({
                     </div>
                     <div className="space-y-1.5">
                       {dist.items.slice(0, 5).map((item) => (
-                        <div key={item.label} className="space-y-0.5">
+                        <button
+                          key={item.label}
+                          type="button"
+                          onClick={() => {
+                            onApplySharedFilter?.({ column: dist.column, value: item.label });
+                            onNavigateTab('charts');
+                          }}
+                          title={`Filter Charts by ${dist.column} = ${item.label}`}
+                          className="w-full text-left space-y-0.5 rounded-md p-1 hover:bg-[var(--ocean-blue)]/8 cursor-pointer"
+                        >
                           <div className="flex justify-between text-[11px]">
                             <span className="text-[var(--text-secondary)] truncate max-w-[200px]">
                               {item.label}
@@ -348,7 +401,7 @@ export function AnalyticsOverview({
                               style={{ width: `${(item.count / maxCount) * 100}%` }}
                             />
                           </div>
-                        </div>
+                        </button>
                       ))}
                     </div>
                   </div>
@@ -388,6 +441,125 @@ export function AnalyticsOverview({
                 <div className="text-[11px] font-mono text-[var(--text-muted)]">
                   Evidence: {ins.supporting_calculation}
                 </div>
+              </div>
+            ))}
+          </div>
+        </GlassPanel>
+      )}
+      {/* Correlation Matrix + Hybrid Engine Usage & Cost Telemetry */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {correlation && correlation.pairs.length > 0 && (
+          <GlassPanel variant="solid" className="lg:col-span-7 p-5 space-y-3">
+            <div>
+              <h2 className="text-sm font-bold text-[var(--text-primary)]">
+                Numerical Correlation Analysis (Pearson r)
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)]">{correlation.note}</p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-[var(--glass-border-subtle)] text-[11px] uppercase text-[var(--text-muted)]">
+                    <th className="py-1.5 pr-3">Pair</th>
+                    <th className="py-1.5 px-3 text-right">Pearson r</th>
+                    <th className="py-1.5 pl-3">Relationship</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--glass-border-subtle)] tabular-nums">
+                  {correlation.pairs.slice(0, 6).map((p) => (
+                    <tr key={`${p.col_a}-${p.col_b}`}>
+                      <td className="py-2 pr-3 font-semibold text-[var(--text-primary)]">
+                        {p.col_a} × {p.col_b}
+                      </td>
+                      <td className="py-2 px-3 text-right font-mono font-bold text-[var(--ocean-blue)]">
+                        {p.r}
+                      </td>
+                      <td className="py-2 pl-3 capitalize text-[var(--text-secondary)]">
+                        {p.strength} {p.direction}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </GlassPanel>
+        )}
+
+        {usage && (
+          <GlassPanel
+            variant="solid"
+            className={`${correlation && correlation.pairs.length > 0 ? 'lg:col-span-5' : 'lg:col-span-12'} p-5 space-y-3`}
+          >
+            <div>
+              <h2 className="text-sm font-bold text-[var(--text-primary)]">
+                Hybrid NLP & Cost Telemetry
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Live session counters distinguishing deterministic answers from LLM calls.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 tabular-nums">
+              <div className="rounded-xl bg-white/40 dark:bg-black/20 p-2.5">
+                <div className="text-[10px] uppercase font-bold text-[var(--text-muted)]">Questions</div>
+                <div className="text-lg font-extrabold text-[var(--text-primary)]">{usage.total_questions}</div>
+              </div>
+              <div className="rounded-xl bg-white/40 dark:bg-black/20 p-2.5">
+                <div className="text-[10px] uppercase font-bold text-[var(--text-muted)]">LLM-Free Rate</div>
+                <div className="text-lg font-extrabold text-[var(--ocean-blue)]">{usage.llm_free_rate_pct}%</div>
+              </div>
+              <div className="rounded-xl bg-white/40 dark:bg-black/20 p-2.5">
+                <div className="text-[10px] uppercase font-bold text-[var(--text-muted)]">LLM Calls</div>
+                <div className="text-lg font-extrabold text-[var(--text-primary)]">{usage.llm_calls}</div>
+              </div>
+              <div className="rounded-xl bg-white/40 dark:bg-black/20 p-2.5">
+                <div className="text-[10px] uppercase font-bold text-[var(--text-muted)]">Cache Hits</div>
+                <div className="text-lg font-extrabold text-[var(--text-primary)]">{usage.cache_hits ?? 0}</div>
+              </div>
+              <div className="rounded-xl bg-white/40 dark:bg-black/20 p-2.5 col-span-2">
+                <div className="text-[10px] uppercase font-bold text-[var(--text-muted)]">Recorded Tokens</div>
+                <div className="text-lg font-extrabold text-[var(--text-primary)]">
+                  {usage.prompt_tokens + usage.completion_tokens}
+                </div>
+              </div>
+            </div>
+          </GlassPanel>
+        )}
+      </div>
+
+      {/* Custom Pinned Dashboard Items */}
+      {pins.length > 0 && (
+        <GlassPanel variant="solid" className="p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <Pin className="w-4 h-4 text-[var(--ocean-blue)]" />
+            <h2 className="text-sm font-bold text-[var(--text-primary)]">
+              Pinned Workspace Items ({pins.length})
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {pins.map((pin) => (
+              <div
+                key={pin.pin_id}
+                className="rounded-xl border border-[var(--glass-border-subtle)] bg-white/35 dark:bg-black/20 p-3.5 flex items-start justify-between gap-2"
+              >
+                <div className="min-w-0 space-y-1">
+                  <div className="text-xs font-bold text-[var(--text-primary)] truncate">
+                    {pin.title}
+                  </div>
+                  <div className="text-[11px] uppercase font-semibold text-[var(--ocean-blue)]">
+                    {pin.item_type}
+                  </div>
+                  {typeof pin.payload?.answer === 'string' && (
+                    <p className="text-xs text-[var(--text-secondary)]">{pin.payload.answer}</p>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onDeletePin?.(pin.pin_id)}
+                  aria-label="Remove pinned item"
+                  className="p-1 text-[var(--text-muted)] hover:text-[var(--coral)] cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
               </div>
             ))}
           </div>

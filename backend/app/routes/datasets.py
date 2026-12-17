@@ -1,12 +1,14 @@
 """FastAPI routes for Phase 1 CSV upload, profiling, preview, dashboard, quality, anomalies, and charts."""
 
 from pathlib import Path
-from typing import Optional
+from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, File, Header, HTTPException, Query, UploadFile
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel
 
 from app.config import PROJECT_ROOT
-
+from app.logging_config import log_event
 from app.models import (
     AnomalyResponse,
     ChartRequest,
@@ -18,14 +20,22 @@ from app.models import (
     PreviewResponse,
     UploadResponse,
 )
+from app.nlp.cache import query_cache
 from app.nlp.query_plan import LLMUsageSummary, QueryRequest, QueryResponse
 from app.nlp.router import answer_question, generate_starter_questions, usage_tracker
-from app.services.analytics import build_adaptive_dashboard, get_data_preview
+from app.services.analytics import (
+    build_adaptive_dashboard,
+    compute_correlation_matrix,
+    get_data_preview,
+)
 from app.services.anomaly import detect_iqr_anomalies
 from app.services.charts import ChartValidationError, generate_chart_data
+from app.services.cleaner import CleaningRequest, apply_cleaning_operations
 from app.services.csv_validator import CSVValidationError, validate_and_parse_csv
 from app.services.data_quality import evaluate_data_quality
+from app.services.exporter import generate_html_report
 from app.services.insights import generate_dataset_insights
+from app.services.joiner import JoinValidationError, join_dataframes
 from app.services.profiler import profile_dataframe
 from app.session_store import new_dataset_id, session_store, utc_now_iso
 
@@ -254,9 +264,132 @@ def delete_dataset(
     session_id = _require_session(x_session_id)
     try:
         session_store.delete_dataset(session_id, dataset_id)
+        query_cache.invalidate_dataset(session_id, dataset_id)
+        log_event("dataset_deleted", dataset_id=dataset_id)
         return {"status": "deleted", "dataset_id": dataset_id}
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+class JoinDatasetsRequest(BaseModel):
+    left_dataset_id: str
+    right_dataset_id: str
+    left_column: str
+    right_column: str
+    join_type: Literal["inner", "left"] = "inner"
+
+
+@router.get("/{dataset_id}/correlation")
+def get_correlation(
+    dataset_id: str,
+    x_session_id: Optional[str] = Header(default=None),
+) -> dict[str, Any]:
+    session_id = _require_session(x_session_id)
+    try:
+        entry = session_store.get_dataset(session_id, dataset_id)
+        return compute_correlation_matrix(entry.df, entry.profile)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/{dataset_id}/report", response_class=HTMLResponse)
+def download_html_report(
+    dataset_id: str,
+    x_session_id: Optional[str] = Header(default=None),
+) -> HTMLResponse:
+    session_id = _require_session(x_session_id)
+    try:
+        entry = session_store.get_dataset(session_id, dataset_id)
+        html = generate_html_report(entry.df, entry.profile)
+        safe_stem = Path(entry.filename).stem
+        return HTMLResponse(
+            content=html,
+            headers={"Content-Disposition": f'attachment; filename="{safe_stem}_report.html"'},
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/join")
+def join_session_datasets(
+    request: JoinDatasetsRequest,
+    x_session_id: Optional[str] = Header(default=None),
+) -> dict[str, Any]:
+    session_id = _require_session(x_session_id)
+    try:
+        left_entry = session_store.get_dataset(session_id, request.left_dataset_id)
+        right_entry = session_store.get_dataset(session_id, request.right_dataset_id)
+        joined_df, warnings, stats = join_dataframes(
+            left_entry.df,
+            left_entry.profile,
+            right_entry.df,
+            right_entry.profile,
+            request.left_column,
+            request.right_column,
+            request.join_type,
+        )
+        new_id = new_dataset_id()
+        out_name = f"joined_{Path(left_entry.filename).stem}_{Path(right_entry.filename).stem}.csv"
+        raw_bytes = joined_df.to_csv(index=False).encode("utf-8")
+        profile = profile_dataframe(
+            dataset_id=new_id,
+            filename=out_name,
+            file_size_bytes=len(raw_bytes),
+            df=joined_df,
+            created_at=utc_now_iso(),
+        )
+        session_store.add_dataset(
+            session_id=session_id,
+            filename=out_name,
+            raw_bytes=raw_bytes,
+            df=joined_df,
+            profile=profile,
+        )
+        log_event("datasets_joined", dataset_id=new_id, rows=stats["joined_rows"])
+        return {"dataset": profile, "warnings": warnings, "stats": stats}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (JoinValidationError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/{dataset_id}/clean")
+def clean_dataset_workspace(
+    dataset_id: str,
+    request: CleaningRequest,
+    x_session_id: Optional[str] = Header(default=None),
+) -> dict[str, Any]:
+    session_id = _require_session(x_session_id)
+    try:
+        entry = session_store.get_dataset(session_id, dataset_id)
+        cleaned_df, summary = apply_cleaning_operations(entry.df, request)
+        if request.preview_only:
+            return {"preview_only": True, "summary": summary, "dataset": None}
+
+        new_id = new_dataset_id()
+        out_name = f"cleaned_{entry.filename}"
+        raw_bytes = cleaned_df.to_csv(index=False).encode("utf-8")
+        profile = profile_dataframe(
+            dataset_id=new_id,
+            filename=out_name,
+            file_size_bytes=len(raw_bytes),
+            df=cleaned_df,
+            created_at=utc_now_iso(),
+        )
+        session_store.add_dataset(
+            session_id=session_id,
+            filename=out_name,
+            raw_bytes=raw_bytes,
+            df=cleaned_df,
+            profile=profile,
+        )
+        query_cache.invalidate_dataset(session_id, dataset_id)
+        log_event("dataset_cleaned", source_id=dataset_id, new_id=new_id)
+        return {"preview_only": False, "summary": summary, "dataset": profile}
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.get("/{dataset_id}/suggestions", response_model=list[str])
@@ -304,6 +437,7 @@ def query_dataset_nl(
             scope=request.scope,
             selected_row_indices=request.selected_row_indices,
             active_filters=request.active_filters,
+            dataset_version=entry.version,
         )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc

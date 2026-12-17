@@ -211,7 +211,17 @@ def resolve_follow_up(
             return cloned, True
 
     # 6. Ambiguous standalone pronoun without a recognized follow-up template
-    if has_pronoun and len(nq.tokens) <= 5 and ctx.last_plan is None:
+    is_dataset_phrase = bool(re.search(r"\bthis\s+(?:dataset|csv|file|table)\b", lower))
+    is_explicit_global = any(
+        k in lower for k in ("summarize", "summary", "overview", "anomal", "outlier", "missing", "duplicate")
+    )
+    if (
+        has_pronoun
+        and not is_dataset_phrase
+        and not is_explicit_global
+        and len(nq.tokens) <= 5
+        and ctx.last_plan is None
+    ):
         return (
             QueryPlan(
                 analysis_type="clarification",

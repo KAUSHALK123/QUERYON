@@ -4,11 +4,14 @@ import type {
   ChartRequest,
   ChartResponse,
   ChatWorkspace,
+  CleaningSummary,
+  CorrelationResponse,
   DashboardResponse,
   DataQualityResponse,
   DatasetProfile,
   InsightsResponse,
   LLMUsageSummary,
+  PinnedItem,
   PreviewResponse,
   QueryResponse,
   SampleDatasetInfo,
@@ -243,6 +246,82 @@ export async function attachDatasetToChat(
 
 export async function deleteChat(chatId: string): Promise<void> {
   await apiFetch<{ status: string }>(`/api/chats/${encodeURIComponent(chatId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function getCorrelation(datasetId: string): Promise<CorrelationResponse> {
+  return apiFetch<CorrelationResponse>(
+    `/api/datasets/${encodeURIComponent(datasetId)}/correlation`
+  );
+}
+
+export async function downloadHtmlReport(datasetId: string, filename: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/api/datasets/${encodeURIComponent(datasetId)}/report`, {
+    headers: { 'X-Session-ID': getSessionId() },
+  });
+  if (!res.ok) throw new Error('Failed to generate HTML report.');
+  const html = await res.text();
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${filename.replace(/\.csv$/i, '')}_report.html`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export async function joinDatasets(payload: {
+  left_dataset_id: string;
+  right_dataset_id: string;
+  left_column: string;
+  right_column: string;
+  join_type: 'inner' | 'left';
+}): Promise<{ dataset: DatasetProfile; warnings: string[]; stats: Record<string, number> }> {
+  return apiFetch('/api/datasets/join', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function cleanDataset(
+  datasetId: string,
+  payload: {
+    drop_duplicates: boolean;
+    trim_whitespace: boolean;
+    fillna_numeric: 'mean' | 'median' | null;
+    fillna_categorical_value: string | null;
+    drop_columns: string[];
+    preview_only: boolean;
+  }
+): Promise<{ preview_only: boolean; summary: CleaningSummary; dataset: DatasetProfile | null }> {
+  return apiFetch(`/api/datasets/${encodeURIComponent(datasetId)}/clean`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function listPins(): Promise<PinnedItem[]> {
+  return apiFetch<PinnedItem[]>('/api/pins');
+}
+
+export async function createPin(payload: {
+  dataset_id: string;
+  title: string;
+  item_type: string;
+  payload: Record<string, unknown>;
+}): Promise<PinnedItem> {
+  return apiFetch<PinnedItem>('/api/pins', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function deletePin(pinId: string): Promise<void> {
+  await apiFetch<{ status: string }>(`/api/pins/${encodeURIComponent(pinId)}`, {
     method: 'DELETE',
   });
 }

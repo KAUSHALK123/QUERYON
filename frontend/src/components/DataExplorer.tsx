@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Filter,
+  MessageSquare,
   Search,
   X,
 } from 'lucide-react';
@@ -16,6 +17,7 @@ import { ErrorState, LoadingState } from './StateViews';
 
 interface DataExplorerProps {
   profile: DatasetProfile;
+  onAnalyzeSelectedRows?: (rowIds: number[]) => void;
 }
 
 const SEMANTIC_BADGE: Record<string, string> = {
@@ -26,7 +28,7 @@ const SEMANTIC_BADGE: Record<string, string> = {
   identifier: 'bg-[var(--text-primary)]/8 text-[var(--text-muted)]',
 };
 
-export function DataExplorer({ profile }: DataExplorerProps) {
+export function DataExplorer({ profile, onAnalyzeSelectedRows }: DataExplorerProps) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
   const [searchInput, setSearchInput] = useState('');
@@ -35,6 +37,7 @@ export function DataExplorer({ profile }: DataExplorerProps) {
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [filterCol, setFilterCol] = useState('');
   const [filterVal, setFilterVal] = useState('');
+  const [selectedRowIds, setSelectedRowIds] = useState<number[]>([]);
   const [data, setData] = useState<PreviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -48,6 +51,7 @@ export function DataExplorer({ profile }: DataExplorerProps) {
     setSortDir('asc');
     setFilterCol('');
     setFilterVal('');
+    setSelectedRowIds([]);
   }, [profile.dataset_id]);
 
   // Debounce search input
@@ -162,6 +166,25 @@ export function DataExplorer({ profile }: DataExplorerProps) {
           </div>
 
           <div className="flex items-center gap-3 text-xs text-[var(--text-secondary)] tabular-nums">
+            {selectedRowIds.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onAnalyzeSelectedRows?.(selectedRowIds)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ocean-deep)] text-[var(--pearl)] px-3 py-1.5 text-xs font-semibold hover:opacity-90 cursor-pointer"
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  Analyze Selected ({selectedRowIds.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedRowIds([])}
+                  className="rounded-lg border border-[var(--glass-border)] px-2 py-1 text-[11px] font-semibold cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
             {data && (
               <span>
                 Showing <strong className="text-[var(--text-primary)]">{data.rows.length}</strong> of{' '}
@@ -202,8 +225,26 @@ export function DataExplorer({ profile }: DataExplorerProps) {
             <table className="w-full border-collapse text-left text-xs">
               <thead className="sticky top-0 z-10 bg-[var(--pearl)]/88 dark:bg-[#063B54]/92 backdrop-blur-md border-b border-[var(--glass-border-subtle)]">
                 <tr>
+                  <th className="py-2.5 px-3 w-8">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all rows on page"
+                      checked={
+                        data.rows.length > 0 &&
+                        data.rows.every((r) => selectedRowIds.includes(Number(r._row_id)))
+                      }
+                      onChange={(e) => {
+                        const pageIds = data.rows.map((r) => Number(r._row_id));
+                        if (e.target.checked) {
+                          setSelectedRowIds((prev) => Array.from(new Set([...prev, ...pageIds])));
+                        } else {
+                          setSelectedRowIds((prev) => prev.filter((id) => !pageIds.includes(id)));
+                        }
+                      }}
+                    />
+                  </th>
                   <th className="py-2.5 px-3 font-semibold text-[var(--text-muted)] w-12 tabular-nums">
-                    #
+                    Row
                   </th>
                   {data.columns.map((col) => {
                     const isSorted = sortBy === col.name;
@@ -241,7 +282,7 @@ export function DataExplorer({ profile }: DataExplorerProps) {
                 {data.rows.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={data.columns.length + 1}
+                      colSpan={data.columns.length + 2}
                       className="py-10 text-center text-xs text-[var(--text-muted)]"
                     >
                       No rows match the current search or filter.
@@ -249,14 +290,31 @@ export function DataExplorer({ profile }: DataExplorerProps) {
                   </tr>
                 ) : (
                   data.rows.map((row, idx) => {
-                    const rowNumber = (data.page - 1) * data.page_size + idx + 1;
+                    const rowId = Number(row._row_id ?? (data.page - 1) * data.page_size + idx + 1);
+                    const checked = selectedRowIds.includes(rowId);
                     return (
                       <tr
-                        key={rowNumber}
-                        className="hover:bg-[var(--teal)]/[0.04] transition-colors"
+                        key={rowId}
+                        className={`hover:bg-[var(--teal)]/[0.04] transition-colors ${
+                          checked ? 'bg-[var(--ocean-blue)]/[0.08]' : ''
+                        }`}
                       >
+                        <td className="py-2 px-3">
+                          <input
+                            type="checkbox"
+                            aria-label={`Select row ${rowId}`}
+                            checked={checked}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedRowIds((prev) => [...prev, rowId]);
+                              } else {
+                                setSelectedRowIds((prev) => prev.filter((id) => id !== rowId));
+                              }
+                            }}
+                          />
+                        </td>
                         <td className="py-2 px-3 text-[var(--text-muted)] font-mono text-[11px]">
-                          {rowNumber}
+                          {rowId}
                         </td>
                         {data.columns.map((col) => {
                           const val = row[col.name];

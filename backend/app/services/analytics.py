@@ -24,8 +24,8 @@ def _quote_ident(name: str) -> str:
 
 def _serialize_rows(df: pd.DataFrame) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
-    for _, row in df.iterrows():
-        item: dict[str, Any] = {}
+    for idx, row in df.iterrows():
+        item: dict[str, Any] = {"_row_id": int(idx) + 1}
         for col, val in row.items():
             if pd.isna(val):
                 item[str(col)] = None
@@ -200,3 +200,64 @@ def build_adaptive_dashboard(df: pd.DataFrame, profile: DatasetProfile) -> Dashb
         total_missing_cells=profile.total_missing_cells,
         completeness_pct=completeness_pct,
     )
+
+
+def compute_correlation_matrix(df: pd.DataFrame, profile: DatasetProfile) -> dict[str, Any]:
+    """Compute Pearson correlations across eligible numeric columns without implying causation."""
+    num_cols = profile.numeric_columns
+    if len(num_cols) < 2:
+        return {
+            "dataset_id": profile.dataset_id,
+            "columns": num_cols,
+            "matrix": [],
+            "pairs": [],
+            "note": "At least two numerical columns are required for correlation analysis.",
+        }
+
+    sub = df[num_cols].dropna()
+    if len(sub) < 3:
+        return {
+            "dataset_id": profile.dataset_id,
+            "columns": num_cols,
+            "matrix": [],
+            "pairs": [],
+            "note": "Insufficient complete rows (< 3) to compute reliable correlations.",
+        }
+
+    corr = sub.corr(method="pearson").round(3)
+    matrix: list[dict[str, Any]] = []
+    for row_col in num_cols:
+        entry: dict[str, Any] = {"column": row_col}
+        for col_name in num_cols:
+            val = corr.loc[row_col, col_name]
+            entry[col_name] = None if pd.isna(val) else float(val)
+        matrix.append(entry)
+
+    pairs: list[dict[str, Any]] = []
+    for i, c1 in enumerate(num_cols):
+        for c2 in num_cols[i + 1 :]:
+            val = corr.loc[c1, c2]
+            if pd.isna(val):
+                continue
+            r_val = float(val)
+            abs_r = abs(r_val)
+            strength = "strong" if abs_r >= 0.7 else ("moderate" if abs_r >= 0.4 else "weak")
+            direction = "positive" if r_val >= 0 else "negative"
+            pairs.append(
+                {
+                    "col_a": c1,
+                    "col_b": c2,
+                    "r": r_val,
+                    "strength": strength,
+                    "direction": direction,
+                }
+            )
+    pairs.sort(key=lambda p: abs(p["r"]), reverse=True)
+
+    return {
+        "dataset_id": profile.dataset_id,
+        "columns": num_cols,
+        "matrix": matrix,
+        "pairs": pairs,
+        "note": "Pearson r measures linear association on complete rows; correlation does not imply causation.",
+    }

@@ -23,6 +23,7 @@ class StoredDataset:
     df: pd.DataFrame
     profile: DatasetProfile
     created_at: str
+    version: int = 1
 
 
 class SessionStore:

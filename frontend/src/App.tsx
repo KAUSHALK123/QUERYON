@@ -11,18 +11,25 @@ import { EmptyState, ErrorState, LoadingState } from './components/StateViews';
 import { UploadWorkspace } from './components/UploadWorkspace';
 import {
   deleteDataset,
+  deletePin,
   getAnomalies,
+  getCorrelation,
   getDashboard,
   getDataQuality,
   getInsights,
+  getNlpUsage,
   listDatasets,
+  listPins,
 } from './services/api';
 import type {
   AnomalyResponse,
+  CorrelationResponse,
   DashboardResponse,
   DataQualityResponse,
   DatasetProfile,
   InsightsResponse,
+  LLMUsageSummary,
+  PinnedItem,
 } from './types/api';
 
 export function App() {
@@ -37,6 +44,11 @@ export function App() {
   const [quality, setQuality] = useState<DataQualityResponse | null>(null);
   const [anomalies, setAnomalies] = useState<AnomalyResponse | null>(null);
   const [insights, setInsights] = useState<InsightsResponse | null>(null);
+  const [correlation, setCorrelation] = useState<CorrelationResponse | null>(null);
+  const [usage, setUsage] = useState<LLMUsageSummary | null>(null);
+  const [pins, setPins] = useState<PinnedItem[]>([]);
+  const [sharedFilter, setSharedFilter] = useState<{ column: string; value: string } | null>(null);
+  const [selectedRowIds, setSelectedRowIds] = useState<number[]>([]);
 
   const [loadingInitial, setLoadingInitial] = useState(true);
   const [loadingAnalytics, setLoadingAnalytics] = useState(false);
@@ -71,31 +83,40 @@ export function App() {
       .finally(() => setLoadingInitial(false));
   }, []);
 
-  // Fetch dashboard, quality, and anomalies whenever active dataset changes
+  // Fetch dashboard, quality, anomalies, insights, correlation, pins, and usage
   useEffect(() => {
     if (!activeDatasetId) {
       setDashboard(null);
       setQuality(null);
       setAnomalies(null);
+      setCorrelation(null);
       return;
     }
 
     let active = true;
     setLoadingAnalytics(true);
     setErrorMsg(null);
+    setSharedFilter(null);
+    setSelectedRowIds([]);
 
     Promise.all([
       getDashboard(activeDatasetId),
       getDataQuality(activeDatasetId),
       getAnomalies(activeDatasetId),
       getInsights(activeDatasetId),
+      getCorrelation(activeDatasetId),
+      getNlpUsage(),
+      listPins(),
     ])
-      .then(([dashRes, qualRes, anomRes, insRes]) => {
+      .then(([dashRes, qualRes, anomRes, insRes, corrRes, usageRes, pinsRes]) => {
         if (!active) return;
         setDashboard(dashRes);
         setQuality(qualRes);
         setAnomalies(anomRes);
         setInsights(insRes);
+        setCorrelation(corrRes);
+        setUsage(usageRes);
+        setPins(pinsRes);
       })
       .catch((err) => {
         if (!active) return;
@@ -144,6 +165,18 @@ export function App() {
     }
   }
 
+  function refreshPinsAndUsage(msg?: string) {
+    listPins().then(setPins).catch(() => {});
+    getNlpUsage().then(setUsage).catch(() => {});
+    if (msg) setToast(msg);
+  }
+
+  async function handleDeletePin(pinId: string) {
+    await deletePin(pinId);
+    setPins((prev) => prev.filter((p) => p.pin_id !== pinId));
+    setToast('Pinned item removed.');
+  }
+
   return (
     <div className="queryon-canvas p-3 md:p-6">
       <div className="mx-auto max-w-[1440px] glass-shell rounded-3xl overflow-hidden">
@@ -178,6 +211,7 @@ export function App() {
               <UploadWorkspace
                 onDatasetsAdded={handleDatasetsAdded}
                 existingCount={datasets.length}
+                datasets={datasets}
               />
             ) : !activeProfile ? (
               <EmptyState
@@ -196,13 +230,30 @@ export function App() {
                 profile={activeProfile}
                 datasets={datasets}
                 onSelectDataset={setActiveDatasetId}
+                selectedRowIds={selectedRowIds}
+                onClearSelectedRows={() => setSelectedRowIds([])}
+                onPinned={(msg) => refreshPinsAndUsage(msg)}
                 initialQuestion={pendingQuestion}
                 onConsumeInitialQuestion={() => setPendingQuestion(null)}
               />
             ) : activeTab === 'explorer' ? (
-              <DataExplorer profile={activeProfile} />
+              <DataExplorer
+                profile={activeProfile}
+                onAnalyzeSelectedRows={(rowIds) => {
+                  setSelectedRowIds(rowIds);
+                  setActiveTab('assistant');
+                }}
+              />
             ) : activeTab === 'charts' ? (
-              <ChartStudio profile={activeProfile} />
+              <ChartStudio
+                profile={activeProfile}
+                sharedFilter={sharedFilter}
+                onApplySharedFilter={(flt) => {
+                  setSharedFilter(flt);
+                  if (flt) setToast(`Cross-filter: ${flt.column} = ${flt.value}`);
+                }}
+                onPinned={(msg) => refreshPinsAndUsage(msg)}
+              />
             ) : loadingAnalytics || !dashboard || !quality || !anomalies ? (
               <LoadingState message={`Profiling ${activeProfile.filename}...`} />
             ) : activeTab === 'overview' ? (
@@ -211,10 +262,20 @@ export function App() {
                 dashboard={dashboard}
                 anomalies={anomalies}
                 insights={insights}
+                correlation={correlation}
+                usage={usage}
+                pins={pins}
+                onDeletePin={(pinId) => void handleDeletePin(pinId)}
+                sharedFilter={sharedFilter}
+                onApplySharedFilter={setSharedFilter}
                 onNavigateTab={setActiveTab}
               />
             ) : (
-              <DataQualityView quality={quality} anomalies={anomalies} />
+              <DataQualityView
+                quality={quality}
+                anomalies={anomalies}
+                onCleanedDatasetCreated={(cleanedProfile) => handleDatasetsAdded([cleanedProfile])}
+              />
             )}
           </main>
         </div>

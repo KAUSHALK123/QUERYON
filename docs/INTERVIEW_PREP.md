@@ -439,3 +439,86 @@ flowchart TD
 13. **Why did you avoid LangChain/CrewAI for workflows?** A small Python orchestrator (`agent_workflow.py`) gives full transparency, predictable tool limits, and zero heavy dependencies. *(Keywords: Simplicity, control)*
 14. **Can `Local` mode ever secretly call an external API?** No—`router.py` explicitly returns an `unsupported` message before touching `OpenAILLMPlanner` when `mode == "local"`. *(Keywords: Strict mode enforcement)*
 15. **What is the limitation of browser `X-Session-ID` persistence?** Clearing `localStorage` creates a new session ID; real multi-device user accounts require authentication (`HOLD` in Phase 4). *(Keywords: Prototype boundary)*
+
+
+---
+
+# PHASE 4 — Interactive Analytics, Bonus Features & Optimization
+
+> **Phase 4 Summary:** Adds Power BI-style drag-and-drop Chart Studio, stable `_row_id` row selection in Data Explorer, interactive chart cross-filtering, SQLite dashboard pinning, Multi-File DuckDB Join Builder, Non-Destructive Data Cleaning, self-contained HTML/SVG/CSV exports, session-scoped query caching, structured logging, Pearson correlation analysis, and a 30-question NLP evaluation suite.
+
+---
+
+## A. Feature and Technology Mapping
+
+| Feature | Library / Technology | Important Function | How It Works | Why We Use It |
+|---|---|---|---|---|
+| **Drag-and-drop Chart Studio** | Native HTML5 Drag & Drop + React | `handleDrop()` in `ChartStudio.tsx` | Column pills (`draggable`) drop into X, Y, or Filter zones alongside accessible dropdowns. | Zero extra DnD dependencies. |
+| **Selected row analysis** | Pandas `iloc` + backend `_row_id` | `_serialize_rows()`, `_apply_scope_to_dataframe()` | Preserves original 1-based `_row_id` across sorting/pagination and scopes `/query` to selected rows. | Prevents analyzing the wrong rows. |
+| **Cross-filtering** | React shared state + DuckDB | `sharedFilter` in `App.tsx`, `AnalyticsOverview.tsx`, `ChartStudio.tsx` | Clicking a category bar/slice applies a filter across views with a removable chip. | Fast interactive drill-down. |
+| **Custom dashboard pinning** | SQLite (`pinned_items` table) | `ChatStore.add_pin()`, `routes/pins.py` | Saves pinned answers/charts per session ID in `data/db/queryon.db`. | Lightweight persistence across reloads. |
+| **Multi-file DuckDB join** | DuckDB SQL | `join_dataframes()` (`services/joiner.py`), `POST /api/datasets/join` | Runs `INNER`/`LEFT JOIN` over two session DataFrames, warns on duplicate keys, saves new CSV. | Preserves both original CSVs. |
+| **Non-destructive cleaning** | Pandas | `apply_cleaning_operations()` (`services/cleaner.py`) | Previews/applies `drop_duplicates`, `strip`, `fillna` mean/median into a new dataset copy. | Never overwrites user raw uploads. |
+| **HTML/CSV/SVG exports** | Python HTML template + `XMLSerializer` | `generate_html_report()` (`services/exporter.py`) | Reuses computed KPIs/insights/anomalies into a print-to-PDF HTML report (0 LLM calls). | Auditable offline sharing. |
+| **Query caching** | Python `OrderedDict` + `Lock` | `QueryCache` (`nlp/cache.py`) | Keys by `(session_id, dataset_id, version, question, mode, scope)` and invalidates on delete/clean. | Eliminates redundant SQL/LLM calls. |
+| **Observability & telemetry** | Python `logging` + `LLMUsageTracker` | `log_event()` (`logging_config.py`), `GET /api/datasets/nlp/usage` | Logs event metadata (never CSV rows or keys) to `data/logs/queryon.log` + UI telemetry panel. | Proves cost optimization & aids debugging. |
+| **Correlation analysis** | Pandas `.corr()` | `compute_correlation_matrix()` (`analytics.py`) | Computes Pearson `r` across numeric pairs with explicit non-causation disclaimer. | Highlights linear relationships safely. |
+
+---
+
+## B. Complete Phase 4 User Journeys
+
+1. **Selected Rows Scope:** In `DataExplorer.tsx`, checkboxes track stable `_row_id`s returned by the backend. Clicking `Analyze Selected` switches to `Ask Queryon`, where `POST /api/datasets/{id}/query` slices `df.iloc[valid_idx]` before running DuckDB SQL.
+2. **Multi-File Join:** In `UploadWorkspace.tsx`, choosing `orders.csv` + `customers.csv` on `customer_id` calls `POST /api/datasets/join`. DuckDB executes the join, checks duplicate keys, warns on potential row multiplication, and adds the joined dataset to `SessionStore`.
+3. **Query Cache Hit:** Asking `"What is the total revenue?"` twice hits `QueryCache` on the second request (`cache_hit=True`), skipping DuckDB re-execution and incrementing `cache_hits` in `LLMUsageTracker`.
+
+---
+
+## C. Phase 4 Architecture Diagram
+
+```mermaid
+flowchart LR
+    UI["React Interactive Views (DnD, Selection, Cross-Filter, Pins)"] --> API["FastAPI Routes"]
+    API --> CACHE["QueryCache (Session + Version Keyed)"]
+    CACHE -->|Miss| ENGINE["NLP + DuckDB + Pandas Services"]
+    CACHE -->|Hit| RESP["Cached QueryResponse"]
+    API --> JOIN["joiner.py (DuckDB JOIN)"]
+    API --> CLEAN["cleaner.py (Pandas Copy)"]
+    API --> EXP["exporter.py (HTML Report)"]
+    API --> LOG["logging_config.py -> data/logs/queryon.log"]
+```
+
+---
+
+## D. Phase 4 Technical Concepts
+
+- **Stable Row Identifiers (`_row_id`):** Using original DataFrame indices instead of page row positions prevents selecting the wrong records after sorting or filtering.
+- **Cache Invalidation:** Keying cache entries with `dataset_version` and calling `invalidate_dataset()` on clean/delete prevents stale answers.
+- **Pearson Correlation (`r`):** Measures linear association from `-1` to `+1` on complete pairs—and never implies causation.
+- **Explicit `HOLD` Scope:** Forecasting, genuine semantic search (embeddings), enterprise auth, SSE streaming, and email automation remain `HOLD` so core reliability and submission quality come first.
+
+---
+
+## E. Phase 4 Comparison vs. Existing Tools
+
+- **Power BI / Excel:** Offer far richer DAX measures, power query M scripts, and multi-page canvas layouts; QUERYON implements clean lightweight versions of drag-and-drop charting, cross-filtering, joins, cleaning, and HTML export while keeping verifiable SQL + LLM-free telemetry front and center.
+
+---
+
+## F. 15 Phase 4 Interview Questions & Answers
+
+1. **Why use `_row_id` instead of React array index for row selection?** Sorting or paginating changes array positions; `_row_id` ties back to the exact original DataFrame row. *(Keywords: Stable identifiers, pagination)*
+2. **How do you prevent query cache leaks across users or modified data?** Every key includes `session_id` + `dataset_id` + `dataset_version`, and `invalidate_dataset()` clears entries on clean/delete. *(Keywords: Cache isolation, invalidation)*
+3. **Why skip the query cache on pronoun follow-ups like `"Show its trend"`?** Follow-ups depend on mutable chat context (`"its"` could mean North in one chat and South in another). *(Keywords: Context-dependent state)*
+4. **How does `joiner.py` protect against bad joins?** It validates column existence, checks semantic type compatibility, warns when duplicate keys exist (many-to-many multiplication), and caps output rows. *(Keywords: Join validation, row multiplication)*
+5. **Why does Data Cleaning save a new dataset instead of modifying the original?** Preserving raw user uploads guarantees auditability and prevents accidental irreversible data loss. *(Keywords: Immutability, non-destructive cleaning)*
+6. **What is inside `data/logs/queryon.log`—and what is intentionally excluded?** Event type, dataset ID, route, duration, and LLM flags are logged; API keys and raw CSV rows are strictly excluded. *(Keywords: Structured logging, privacy)*
+7. **Why did you choose native HTML5 Drag & Drop over a heavy library?** Native `draggable`/`onDrop` adds zero bundle weight while keeping accessible select dropdowns as a fallback. *(Keywords: Simplicity, accessibility)*
+8. **How does the HTML report avoid extra LLM costs?** `exporter.py` compiles already-computed deterministic dashboard KPIs, insights, quality issues, and IQR outliers into a self-contained print-to-PDF HTML file. *(Keywords: Zero-LLM export)*
+9. **What does Pearson `r = 0.85` tell you—and what does it NOT tell you?** Strong positive linear relationship between two numeric columns—NOT that one column caused the other. *(Keywords: Correlation vs causation)*
+10. **How did you evaluate Phase 4 NLP performance?** With a 30-question automated benchmark (`test_phase4.py`) across all 3 sample CSVs testing aggregations, typos, filters, workflows, and clarifications. *(Keywords: Evaluation benchmark)*
+11. **Why is RapidFuzz NOT labeled "semantic search"?** RapidFuzz compares character spelling similarity (e.g. `revnue` vs `revenue`), not conceptual meaning via embeddings—so genuine semantic search stays marked `HOLD`. *(Keywords: Honest terminology)*
+12. **Why did you place Forecasting and Streaming on `HOLD`?** Forecasting requires chronological validation/baselines and streaming adds complexity without improving numeric accuracy, so keeping them `HOLD` protects mandatory deliverables. *(Keywords: Scope control)*
+13. **How does switching chart types on an assistant answer work without an LLM?** The answer already holds calculated `{x, y}` series; Recharts simply re-renders the same data as Bar, Line, or Pie. *(Keywords: Client re-visualization)*
+14. **How are pinned dashboard widgets stored?** In a `pinned_items` SQLite table in `data/db/queryon.db`, scoped by `session_id`. *(Keywords: SQLite persistence)*
+15. **What is your LLM-free rate metric?** `(deterministic_count / total_questions) * 100`, tracked in `LLMUsageTracker` alongside separate `llm_calls` and `cache_hits` counters. *(Keywords: Cost telemetry)*

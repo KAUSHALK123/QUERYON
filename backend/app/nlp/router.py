@@ -1,13 +1,16 @@
 """Hybrid NLP router: context memory, deterministic-first, modes, workflows, and usage tracking."""
 
+import re
 from threading import Lock
 from typing import Optional
 
 import pandas as pd
 
 from app.chat_store import chat_store
+from app.logging_config import log_event
 from app.models import DatasetProfile
 from app.nlp.agent_workflow import run_controlled_workflow
+from app.nlp.cache import query_cache
 from app.nlp.context_resolver import (
     AnalyticalContext,
     resolve_follow_up,
@@ -158,8 +161,9 @@ def answer_question(
     scope: str = "entire",
     selected_row_indices: Optional[list[int]] = None,
     active_filters: Optional[list[FilterSpec]] = None,
+    dataset_version: int = 1,
 ) -> QueryResponse:
-    """Route question through context memory, deterministic NLP, controlled workflows, or LLM fallback."""
+    """Route question through cache, context memory, deterministic NLP, controlled workflows, or LLM fallback."""
     scoped_df, scope_label = _apply_scope_to_dataframe(
         df,
         profile,
@@ -179,6 +183,40 @@ def answer_question(
             analytical_method="Scope filter validation",
         )
 
+    nq = normalize_question(question)
+    lower = nq.lower
+    has_pronoun = bool(re.search(r"\b(it|its|that|those|them|this)\b", lower))
+
+    # Cache lookup (skip pronoun follow-ups and explicit test-double injections)
+    cache_key: Optional[str] = None
+    if not has_pronoun and llm_provider is None:
+        cache_key = query_cache.make_key(
+            session_id=session_id or "default",
+            dataset_id=profile.dataset_id,
+            dataset_version=dataset_version,
+            question=question,
+            mode=mode,
+            scope=scope,
+            selected_rows=selected_row_indices or [],
+            active_filters=[f.model_dump() for f in (active_filters or [])],
+        )
+        cached = query_cache.get(cache_key)
+        if cached is not None:
+            usage_tracker.record(route=cached.route, llm_called=False, cache_hit=True)
+            log_event("query_cache_hit", dataset_id=profile.dataset_id, mode=mode, route=cached.route)
+            if session_id and chat_id:
+                try:
+                    chat_store.append_exchange(
+                        session_id=session_id,
+                        chat_id=chat_id,
+                        user_question=question,
+                        assistant_response=cached.model_dump(),
+                        analytical_context={"dataset_id": profile.dataset_id},
+                    )
+                except KeyError:
+                    pass
+            return cached
+
     # Load per-chat analytical context if chat_id provided
     ctx = AnalyticalContext(dataset_id=profile.dataset_id)
     if session_id and chat_id:
@@ -190,11 +228,18 @@ def answer_question(
         except KeyError:
             pass
 
-    nq = normalize_question(question)
-    lower = nq.lower
-
     def _finalize(resp: QueryResponse, executed_plan: Optional[QueryPlan] = None) -> QueryResponse:
         nonlocal ctx
+        if cache_key and resp.route in ("deterministic", "llm"):
+            query_cache.set(cache_key, resp)
+        log_event(
+            "query_executed",
+            dataset_id=profile.dataset_id,
+            mode=mode,
+            route=resp.route,
+            llm_called=resp.llm_called,
+            execution_ms=resp.execution_ms,
+        )
         if executed_plan is not None:
             ctx = update_context_from_result(ctx, executed_plan, resp.rows)
         if session_id and chat_id:

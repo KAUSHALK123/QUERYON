@@ -35,7 +35,7 @@ def validate_query_plan(plan: QueryPlan, profile: DatasetProfile) -> QueryPlan:
             )
 
     # Validate metric & aggregation
-    if plan.aggregation in ("sum", "avg", "median"):
+    if plan.aggregation in ("sum", "avg", "median", "min", "max"):
         if not plan.metric:
             raise PlanValidationError(f"Aggregation '{plan.aggregation}' requires a metric column.")
         if plan.metric not in col_map:
@@ -44,6 +44,9 @@ def validate_query_plan(plan: QueryPlan, profile: DatasetProfile) -> QueryPlan:
             raise PlanValidationError(
                 f"Cannot compute {plan.aggregation.upper()} on {col_map[plan.metric].semantic_type} column '{plan.metric}'."
             )
+    elif plan.aggregation == "distinct_count":
+        if not plan.metric or plan.metric not in col_map:
+            raise PlanValidationError("DISTINCT COUNT requires a valid column.")
     elif plan.metric is not None and plan.metric not in col_map:
         raise PlanValidationError(f"Unknown metric column '{plan.metric}'.")
 

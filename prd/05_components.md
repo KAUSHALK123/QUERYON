@@ -35,3 +35,7 @@
 ## 8. Conversational Memory, Multi-Chat SQLite & Controlled Workflows (`backend/app/chat_store.py`, `context_resolver.py`, `agent_workflow.py`, `services/insights.py`)
 - **What it does:** Persists independent chat sessions in SQLite (`data/db/queryon.db`), resolves pronoun follow-ups (`"its monthly trend"`, `"compare it with South"`), computes automated insights/diagnostics, and runs bounded multi-tool Deep workflows with `Local / Smart / Deep` modes.
 - **How it works:** Saves compact `AnalyticalContext` JSON per chat (resetting on dataset change), runs deterministic stats before optional LLM narration, and caps Deep workflows at 4 validated tool calls.
+
+## 9. Interactive BI, Joins, Cleaning, Caching & Report Export (`joiner.py`, `cleaner.py`, `exporter.py`, `cache.py`, `logging_config.py`)
+- **What it does:** Enables multi-file DuckDB joins, non-destructive Pandas cleaning copies, drag-and-drop charting, `_row_id` scoped queries, SQLite dashboard pinning, Pearson correlations, self-contained HTML print-to-PDF reports, versioned query caching, and safe structured logging.
+- **How it works:** Isolates every dataset/pin/cache entry by `X-Session-ID`, preserves original uploaded CSVs on join/clean, and logs timing/route metadata without storing raw CSV rows or API keys.

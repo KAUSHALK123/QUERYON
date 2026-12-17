@@ -15,6 +15,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app.main import app  # noqa: E402
+from app.nlp.cache import query_cache  # noqa: E402
 from app.nlp.llm_provider import LLMPlanResult, LLMUnavailableError  # noqa: E402
 from app.nlp.query_plan import QueryPlan  # noqa: E402
 from app.nlp.query_validator import PlanValidationError, validate_query_plan  # noqa: E402
@@ -28,6 +29,7 @@ client = TestClient(app)
 @pytest.fixture(autouse=True)
 def reset_state():
     usage_tracker.reset()
+    query_cache.clear()
     yield
     session_store.clear_session("p2-session-a")
     session_store.clear_session("p2-session-b")

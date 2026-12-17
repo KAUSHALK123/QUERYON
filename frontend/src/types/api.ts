@@ -237,3 +237,36 @@ export interface LLMUsageSummary {
   cache_misses?: number;
   llm_free_rate_pct: number;
 }
+
+export interface CorrelationResponse {
+  dataset_id: string;
+  columns: string[];
+  matrix: Record<string, string | number | null>[];
+  pairs: {
+    col_a: string;
+    col_b: string;
+    r: number;
+    strength: string;
+    direction: string;
+  }[];
+  note: string;
+}
+
+export interface PinnedItem {
+  pin_id: string;
+  dataset_id: string;
+  title: string;
+  item_type: string;
+  payload: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface CleaningSummary {
+  original_rows: number;
+  cleaned_rows: number;
+  original_missing: number;
+  cleaned_missing: number;
+  original_duplicates: number;
+  cleaned_duplicates: number;
+  actions_applied: string[];
+}

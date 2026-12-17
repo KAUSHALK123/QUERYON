@@ -223,7 +223,20 @@ def parse_deterministic_intent(
                 True,
             )
 
-    # 6. Top N / Bottom N / Ranked group-by (e.g. "Which region generated the highest revenue?", "top 5 customers")
+    # 6. Distinct count (e.g. "How many unique customers are there?")
+    if agg == "distinct_count" and (metric_col or group_col):
+        target = group_col or metric_col
+        return (
+            QueryPlan(
+                analysis_type="aggregation",
+                metric=target,
+                aggregation="distinct_count",
+                filters=filters,
+            ),
+            True,
+        )
+
+    # 7. Top N / Bottom N / Ranked group-by (e.g. "Which region generated the highest revenue?", "top 5 customers")
     is_top_or_bottom = bool(tokens_set & (_MAX_WORDS | _MIN_WORDS))
     limit: Optional[int] = None
     m_top_n = re.search(r"\b(?:top|bottom|first|last)\s+(\d+)\b", nq.cleaned)
@@ -241,7 +254,7 @@ def parse_deterministic_intent(
         else:
             direction = "asc" if (tokens_set & _MIN_WORDS) else "desc"
 
-        if effective_agg != "count" and effective_agg != "distinct_count" and not metric_col:
+        if effective_agg != "count" and not metric_col:
             if profile.numeric_columns and ("revenue" in lower or "sales" in lower):
                 metric_col = profile.numeric_columns[0]
             else:
@@ -261,7 +274,7 @@ def parse_deterministic_intent(
             True,
         )
 
-    # 7. Simple whole-table aggregation (e.g. "How many records?", "What is the total revenue?")
+    # 8. Simple whole-table aggregation (e.g. "How many records?", "What is the total revenue?")
     if agg == "count" and not metric_col:
         return (
             QueryPlan(
@@ -270,18 +283,6 @@ def parse_deterministic_intent(
                 aggregation="count",
                 filters=filters,
                 chart_type=chart_type,
-            ),
-            True,
-        )
-
-    if agg == "distinct_count" and (metric_col or group_col):
-        target = group_col or metric_col
-        return (
-            QueryPlan(
-                analysis_type="aggregation",
-                metric=target,
-                aggregation="distinct_count",
-                filters=filters,
             ),
             True,
         )
