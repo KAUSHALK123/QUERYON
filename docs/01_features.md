@@ -1,45 +1,61 @@
-# 01 — Features & Priorities
+# 01 — Features & Priorities (QUERYON)
 
-> **Primary Source:** Digital Back Office Ltd. — AI Engineer Assignment (2-page PDF) and `prd/01_features.md`.
-> **Rule:** Never silently remove mandatory assignment requirements.
+> **Primary Source:** Digital Back Office Ltd. — AI Engineer Assignment (2-page PDF) and `prd/01_features.md`.  
+> **Classification:** `MUST` (Mandatory assignment), `SHOULD` (Valuable bonus), `WOW` (Differentiation), `HOLD` (Defer unless time remains).
 
-## 1. MUST — Core Features (Assignment Page 1)
+---
 
-| ID | Feature | Description | Phase |
+## 1. MUST — Mandatory Assignment Core Features
+
+| ID | Feature | Purpose & Technique | Phase | Status | Limitations |
+|---|---|---|---|---|---|
+| M01 | **CSV Upload & Validation** | Multi-CSV upload, format/header/size checks (`csv.reader` + Pandas) | Phase 1 | `TESTED` (Backend) / Built (UI) | Max 10 MB, 100k rows, comma delimiter |
+| M02 | **Natural-Language Question Answering** | Hybrid deterministic NLP (`RapidFuzz` + rules) + LLM fallback -> DuckDB SQL | Phase 2 | `TESTED` (Deterministic + Mock LLM) | Live LLM key not configured |
+| M03 | **Business Insights & Summaries** | Auto-calculated KPIs, category winners, time trends, concentration & narrative | Phase 1 + 3 | `IN PROGRESS` | Causal claims strictly excluded |
+| M04 | **Chart Generation** | Bar, Line, Pie, Scatter via DuckDB + Recharts with axis validation | Phase 1 | `TESTED` (Backend) / Built (UI) | Pie/Bar capped at 25 categories |
+| M05 | **Generate SQL** | Exact parameterized DuckDB SQL + bound parameters with copy button | Phase 2 | `TESTED` | SQL-only (no Python exec sandbox) |
+| M06 | **Anomaly Detection & Explanations** | 1.5× IQR outlier detection + boundary excess, implications & limitations | Phase 1 + 3 | `IN PROGRESS` | Global univariate IQR only |
+| M07 | **Explain Reasoning ("How this was calculated")** | Provenance panel (dataset, scope, filters, SQL/Pandas, route, timing) | Phase 3 | `NOT STARTED` | Shows provenance, not chain-of-thought |
+| M08 | **Session Conversation Context** | Structured per-chat analytical memory for follow-ups ("its trend", "as a bar chart") | Phase 3 | `NOT STARTED` | Browser session IDs, no user accounts |
+| E01 | **Application Foundation & Error Handling** | Modular React + FastAPI, limits, timeouts, loading/error states | Phase 1–3 | `TESTED` | Single-process backend |
+| E02 | **Testing & Evaluation** | Pytest suites + known-answer fixtures + security tests | Phase 1–5 | `IN PROGRESS` | Live browser screenshots pending |
+| E03 | **Documentation & Submission** | README, architecture diagrams, sample CSVs, demo script/video | Phase 5 | `IN PROGRESS` | Demo video pending manual recording |
+
+---
+
+## 2. Assignment Bonus Features (SHOULD / HOLD)
+
+| Assignment Bonus | Target Phase | Priority | Implementation Technique & Libraries | Current Status |
+|---|---|---|---|---|
+| **Multi-file analysis** | Phase 4 | `SHOULD` | DuckDB `INNER` / `LEFT JOIN` builder with key validation | `NOT STARTED` |
+| **Dashboard generation** | Phase 1 + 4 | `SHOULD` | Adaptive dashboard (P1) + SQLite custom pinned dashboard (P4) | `PARTIALLY IMPLEMENTED` |
+| **Data quality checks** | Phase 1 + 4 | `SHOULD` | Missing %, duplicates, constant/mixed types (P1) + cleaning (P4) | `TESTED` (P1) |
+| **Forecasting** | Phase 4 | `HOLD` | Simple baseline deferred unless mandatory scope finishes early | `HOLD` |
+| **Agentic workflows** | Phase 3 | `SHOULD` | Controlled multi-step tool loop (`max_tool_calls`, visible stages) | `NOT STARTED` |
+| **Tool calling** | Phase 2 + 3 | `SHOULD` | `openai` structured tool calling (`submit_query_plan` + agent tools) | `TESTED` (Mock P2) |
+| **Semantic search** | Phase 4 | `HOLD` | Deferred (RapidFuzz is string similarity, not semantic search) | `HOLD` |
+| **Caching** | Phase 4 | `SHOULD` | Session + dataset-version-scoped result cache with invalidation | `NOT STARTED` |
+| **Authentication** | Phase 4 | `HOLD` | Deferred (browser `X-Session-ID` ownership checks used instead) | `HOLD` |
+| **Export reports** | Phase 4 | `SHOULD` | CSV table export, SQL export, self-contained HTML print-to-PDF report | `NOT STARTED` |
+| **Streaming responses** | Phase 4 | `SHOULD` (if practical) | SSE real stage/token events or `HOLD` if unnecessary | `NOT STARTED` |
+| **Observability / Logging** | Phase 4 | `SHOULD` | Python `logging` structured logs (no CSV rows or API keys) | `NOT STARTED` |
+| **Evaluation framework** | Phase 2 + 4 + 5 | `SHOULD` | 10-question benchmark (P2) expanded to 30+ questions (P4) | `TESTED` (10-q P2) |
+
+---
+
+## 3. Additional Product Features (SHOULD / WOW / HOLD)
+
+| Feature | Priority | Phase | Purpose & Notes |
 |---|---|---|---|
-| M01 | **CSV Upload & Validation** | Upload one or more CSVs in a session; validate format, encoding, size, non-empty, headers; show names, dimensions, columns, types, preview; select/remove active dataset. | Phase 1 |
-| M02 | **Natural-Language Question Answering** | Ask business questions (e.g., "Which region generated the highest revenue?") and receive calculated answers grounded in DuckDB/Pandas via deterministic NLP + LLM fallback (`Phase 2 Implemented`). | Phase 2 |
-| M03 | **Business Insights & Summaries** | Generate dataset overview and insights (top/bottom groups, totals, averages, time changes) from computed statistics. | Phase 1 (stats) / Phase 3 (AI summaries) |
-| M04 | **Chart Generation** | Interactive Bar, Line, Pie, and Scatter charts rendered with **Recharts** (reconciled from earlier Plotly.js note) with axis compatibility validation and point/category limits. | Phase 1 |
-| M05 | **Generate SQL (and/or Pandas)** | Display exact validated SQL and bound parameters behind an answer with copy support (`Phase 2 Implemented`). | Phase 2 |
-| M06 | **Anomaly Detection with Explanations** | IQR-based numeric outlier detection (`Q1 - 1.5*IQR`, `Q3 + 1.5*IQR`), showing affected rows, column, value, bounds, and reason (excluding IDs/nulls, handling small/constant columns). | Phase 1 (IQR) / Phase 3 (AI explanations) |
-| M07 | **Explain Reasoning Behind Responses** | Concise "How this was calculated" section (dataset, metric, aggregation, filters, supporting numbers, assumptions). | Phase 3 |
-| M08 | **Session Conversation Context** | Support follow-ups ("Show that as a pie chart", "Only for 2025") with bounded server-side session state, resetting on dataset switch. | Phase 3 |
-
-## 2. MUST — Engineering & Submission Work (Assignment Page 2)
-
-| ID | Work | Description | Phase |
-|---|---|---|---|
-| E01 | **Application Foundation & Error Handling** | Modular React + FastAPI codebase, session isolation, input limits, timeouts, loading/empty/error states, server-side API keys. | Phase 1–2 |
-| E02 | **Testing** | Pytest suite with known-answer CSV fixtures + manual E2E verification of all core flows. | Phase 1 & Phase 5 |
-| E03 | **Documentation & Delivery** | GitHub repo, README, `.env.example`, architecture diagram, sample CSVs, screenshots, 10–30s demo video. | Phase 5 |
-
-## 3. SHOULD — High-Value Bonuses
-
-| ID | Feature | Description | Phase |
-|---|---|---|---|
-| S01 | **Data Quality Checks** | Missing counts/%, duplicate rows, inferred types, constant columns, suspicious type inconsistencies. | Phase 1 |
-| S02 | **Observability / Logging** | Structured logging with request IDs, task type, duration, status, and errors (without raw CSV rows or secrets). | Phase 4 |
-| S03 | **Lightweight Evaluation Framework** | 10–20 representative questions with expected numeric results, chart types, or refusal behavior. | Phase 4 |
-
-## 4. WOW — Optional Differentiation (Implement Only If Time Permits)
-
-| ID | Feature | Description | Phase |
-|---|---|---|---|
-| W01 | **Answer Evidence Drawer** | Expandable panel showing exact result table, dataset, matching source row count, and SQL/parameters. | Phase 4 |
-| W02 | **Metric Clarification Chips** | Selectable interpretations when a business question is genuinely ambiguous. | Phase 4 |
-| W03 | **Dataset-Aware Starter Questions** | Clickable example prompts tailored to the active CSV's detected columns. | Phase 4 |
-| W04 | **Answer-Specific Data Coverage Warning** | Warning when a metric has missing values in the matching rows. | Phase 4 |
-
-## 5. Explicit Scope Decisions (Deferred)
-- Cross-file joins, separate dashboard builder, forecasting, multi-agent workflows, native provider tool calling, semantic search/vector DBs, user authentication, report exports, and streaming responses are deferred unless time permits after all MUST items are complete.
+| **Independent chat workspaces & SQLite history** | `SHOULD` / `WOW` | Phase 3 | Multi-chat sidebar persisted in `data/db/queryon.db` with `X-Session-ID` ownership |
+| **AI Analysis Modes (Local / Smart / Deep)** | `WOW` | Phase 3 | `Local` = 0 LLM calls; `Smart` = hybrid default; `Deep` = bounded multi-step workflow |
+| **Smart suggested questions** | `SHOULD` | Phase 2 + 4 | Schema-aware deterministic templates (never hardcoded sales prompts) |
+| **Drag-and-drop Chart Studio** | `SHOULD` / `WOW` | Phase 4 | Native HTML5 column drag-and-drop into X/Y/Filter + accessible dropdowns |
+| **Selected row & column analysis** | `SHOULD` / `WOW` | Phase 4 | Checkbox selection in Data Explorer + `entire` / `filtered` / `selected` scopes |
+| **Interactive chart cross-filtering** | `SHOULD` | Phase 4 | Click category bar/slice to filter dashboard/charts with reset chip |
+| **Custom dashboard pinning** | `SHOULD` / `WOW` | Phase 4 | Pin KPIs/charts/answers to SQLite per session |
+| **Analytical answer actions** | `SHOULD` | Phase 4 | Visualize, switch chart type, explain, pin, copy SQL, export CSV |
+| **Data cleaning workspace** | `SHOULD` | Phase 4 | Preview + non-destructive cleaned dataset version (`fillna`, `drop_duplicates`, `strip`) |
+| **Correlation analysis** | `WOW` | Phase 4 | Pandas numerical correlation matrix/heatmap with non-causation note |
+| **LLM usage & performance dashboard** | `WOW` | Phase 4 | Tracks total questions, route counts, tokens, cache hits, and LLM-free rate |
+| **External scheduled/email automation** | `HOLD` | Future | Deferred; downloadable report covers assignment need |

@@ -14,6 +14,7 @@ from app.models import (
     DashboardResponse,
     DataQualityResponse,
     DatasetProfile,
+    InsightsResponse,
     PreviewResponse,
     UploadResponse,
 )
@@ -24,6 +25,7 @@ from app.services.anomaly import detect_iqr_anomalies
 from app.services.charts import ChartValidationError, generate_chart_data
 from app.services.csv_validator import CSVValidationError, validate_and_parse_csv
 from app.services.data_quality import evaluate_data_quality
+from app.services.insights import generate_dataset_insights
 from app.services.profiler import profile_dataframe
 from app.session_store import new_dataset_id, session_store, utc_now_iso
 
@@ -270,6 +272,19 @@ def get_dataset_suggestions(
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@router.get("/{dataset_id}/insights", response_model=InsightsResponse)
+def get_insights(
+    dataset_id: str,
+    x_session_id: Optional[str] = Header(default=None),
+) -> InsightsResponse:
+    session_id = _require_session(x_session_id)
+    try:
+        entry = session_store.get_dataset(session_id, dataset_id)
+        return generate_dataset_insights(entry.df, entry.profile)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @router.post("/{dataset_id}/query", response_model=QueryResponse)
 def query_dataset_nl(
     dataset_id: str,
@@ -279,7 +294,17 @@ def query_dataset_nl(
     session_id = _require_session(x_session_id)
     try:
         entry = session_store.get_dataset(session_id, dataset_id)
-        return answer_question(entry.df, entry.profile, request.question)
+        return answer_question(
+            entry.df,
+            entry.profile,
+            request.question,
+            mode=request.mode,
+            session_id=session_id,
+            chat_id=request.chat_id,
+            scope=request.scope,
+            selected_row_indices=request.selected_row_indices,
+            active_filters=request.active_filters,
+        )
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 

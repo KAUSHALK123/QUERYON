@@ -1,10 +1,13 @@
 import type {
+  AnalysisMode,
   AnomalyResponse,
   ChartRequest,
   ChartResponse,
+  ChatWorkspace,
   DashboardResponse,
   DataQualityResponse,
   DatasetProfile,
+  InsightsResponse,
   LLMUsageSummary,
   PreviewResponse,
   QueryResponse,
@@ -167,21 +170,79 @@ export async function generateChart(
   });
 }
 
+export async function getInsights(datasetId: string): Promise<InsightsResponse> {
+  return apiFetch<InsightsResponse>(`/api/datasets/${encodeURIComponent(datasetId)}/insights`);
+}
+
 export async function getDatasetSuggestions(datasetId: string): Promise<string[]> {
   return apiFetch<string[]>(`/api/datasets/${encodeURIComponent(datasetId)}/suggestions`);
 }
 
 export async function queryDataset(
   datasetId: string,
-  question: string
+  question: string,
+  options?: {
+    mode?: AnalysisMode;
+    chat_id?: string | null;
+    scope?: 'entire' | 'filtered' | 'selected';
+    selected_row_indices?: number[];
+    active_filters?: { column: string; operator: string; value: string }[];
+  }
 ): Promise<QueryResponse> {
   return apiFetch<QueryResponse>(`/api/datasets/${encodeURIComponent(datasetId)}/query`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({
+      question,
+      mode: options?.mode ?? 'smart',
+      chat_id: options?.chat_id ?? null,
+      scope: options?.scope ?? 'entire',
+      selected_row_indices: options?.selected_row_indices ?? [],
+      active_filters: options?.active_filters ?? [],
+    }),
   });
 }
 
 export async function getNlpUsage(): Promise<LLMUsageSummary> {
   return apiFetch<LLMUsageSummary>('/api/datasets/nlp/usage');
+}
+
+export async function listChats(): Promise<ChatWorkspace[]> {
+  return apiFetch<ChatWorkspace[]>('/api/chats');
+}
+
+export async function createChat(payload: {
+  dataset_id?: string | null;
+  title?: string;
+}): Promise<ChatWorkspace> {
+  return apiFetch<ChatWorkspace>('/api/chats', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function renameChat(chatId: string, title: string): Promise<ChatWorkspace> {
+  return apiFetch<ChatWorkspace>(`/api/chats/${encodeURIComponent(chatId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title }),
+  });
+}
+
+export async function attachDatasetToChat(
+  chatId: string,
+  datasetId: string
+): Promise<ChatWorkspace> {
+  return apiFetch<ChatWorkspace>(`/api/chats/${encodeURIComponent(chatId)}/dataset`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ dataset_id: datasetId }),
+  });
+}
+
+export async function deleteChat(chatId: string): Promise<void> {
+  await apiFetch<{ status: string }>(`/api/chats/${encodeURIComponent(chatId)}`, {
+    method: 'DELETE',
+  });
 }

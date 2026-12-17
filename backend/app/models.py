@@ -122,8 +122,31 @@ class AnomalyItem(BaseModel):
     lower_bound: float
     upper_bound: float
     direction: Literal["high", "low"]
+    excess_amount: float = 0.0
+    excess_pct: Optional[float] = None
     reason: str
+    implication: str = ""
+    limitation: str = (
+        "Global univariate IQR flags statistical extremes in a single column and may miss "
+        "seasonal or group-specific context."
+    )
     row_preview: dict[str, Any] = Field(default_factory=dict)
+
+
+class InsightItem(BaseModel):
+    title: str
+    category: Literal["performance", "trend", "concentration", "quality", "anomaly"]
+    summary: str
+    supporting_calculation: str
+    limitation: Optional[str] = None
+
+
+class InsightsResponse(BaseModel):
+    dataset_id: str
+    filename: str
+    insights: list[InsightItem]
+    narrative_summary: str
+    llm_used: bool = False
 
 
 class SkippedAnomalyColumn(BaseModel):

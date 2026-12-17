@@ -347,3 +347,95 @@ flowchart TD
 18. **What are the current limitations of Phase 2?** No multi-turn pronoun resolution yet (e.g., `"What about its monthly trend?"` is Phase 3), and live LLM calls require a user-supplied `.env` key. *(Keywords: Phase 3 scope)*
 19. **How do you protect against prompt injection inside CSV data?** Only schema names/types go to the LLM—never cell values—and user text is never interpolated into SQL. *(Keywords: Untrusted input, schema-only grounding)*
 20. **What is next in Phase 3?** Adding bounded session conversation context, follow-up resolution, and grounded AI business insight summaries. *(Keywords: Session context, Phase 3)*
+
+
+---
+
+# PHASE 3 — Conversational Intelligence & Grounded AI Reasoning
+
+> **Phase 3 Summary:** Adds SQLite-persisted multi-chat workspaces, structured conversational memory (`it`, `that`, comparisons, chart switches), automated statistical insights, grounded entity diagnostics, enhanced IQR anomaly explanations, "How this was calculated" provenance, Local/Smart/Deep analysis modes, and a bounded multi-tool workflow engine.
+
+---
+
+## A. Feature and Technology Mapping
+
+| Feature | Library / Technology | Important Function | How It Works | Why We Use It |
+|---|---|---|---|---|
+| **Multi-chat workspaces** | Python `sqlite3` (`data/db/queryon.db`) | `ChatStore` (`chat_store.py`), `routes/chats.py` | Stores session-owned chats (`chat_id`, `dataset_id`, `messages`, `analytical_context`) in SQLite. | Persists chats without PostgreSQL or Redis. |
+| **Structured conversation memory** | Pydantic `AnalyticalContext` + `re` | `resolve_follow_up()`, `update_context_from_result()` (`context_resolver.py`) | Saves last plan/metric/top entity and resolves `"its monthly trend"`, `"compare it with X"`, `"as a bar chart"`, `"only for 2025"`. | Avoids sending full chat history to an LLM. |
+| **Automated business insights** | DuckDB + Pandas | `generate_dataset_insights()` (`services/insights.py`) | Computes top/bottom groups, % share, concentration, monthly change, missingness, and outlier summary. | Delivers immediate conclusions backed by real math. |
+| **Grounded entity diagnostics** | DuckDB + Pandas + optional LLM | `diagnose_entity_performance()` (`services/insights.py`) | Compares entity averages/totals/margins against dataset averages and explicitly notes non-causal limits. | Prevents inventing unverified causes like "poor marketing". |
+| **Anomaly explanations** | Pandas IQR | `detect_iqr_anomalies()` (`services/anomaly.py`) | Adds `excess_amount`, `excess_pct`, `implication`, and `limitation` to every flagged outlier. | Explains *how far* outside bounds a record fell and what it means. |
+| **Analysis modes & workflows** | Python bounded orchestrator | `run_controlled_workflow()` (`agent_workflow.py`) | Supports `local` (0 LLM), `smart` (hybrid), and `deep` (<=4 validated tools + visible tool trace). | Balances zero-cost speed with multi-step deep audits. |
+| **Explainable provenance UI** | React + Lucide | `AssistantPanel.tsx` | Expandable "How this was calculated" panel showing dataset, scope, columns, filters, SQL, timing, and CSV export. | Builds user trust and reproducibility. |
+
+---
+
+## B. Complete Phase 3 User Journeys
+
+### Journey 1: Resolving Contextual Follow-Ups
+1. **User asks:** *"Which region generated the highest revenue?"* -> `North` (`47,100`). `update_context_from_result()` stores `last_top_entity="North"`, `last_top_group_column="region"`, `last_metric="revenue"`.
+2. **User follows up:** *"Show its monthly trend"* -> `resolve_follow_up()` detects `"its"` + `"monthly trend"`, builds a `trend` `QueryPlan` with `filters=[region = 'North']`, compiles parameterized DuckDB SQL, and renders a Recharts line chart.
+3. **User follows up:** *"Compare it with South"* -> `resolve_follow_up()` builds `filters=[region IN ('North', 'South')]` and renders a 2-bar comparison chart.
+4. **Dataset switch:** Attaching a new dataset calls `set_chat_dataset()`, resetting `analytical_context_json = '{}'` so old filters never leak.
+
+### Journey 2: Controlled Multi-Step Workflow (`Deep` Mode)
+1. **User asks:** *"Run dataset health check"* in `Deep` mode.
+2. `router.py` invokes `run_controlled_workflow()` (`agent_workflow.py`).
+3. It executes `get_dataset_summary` -> `get_data_quality` -> `detect_anomalies` (bounded by `MAX_TOOL_EXECUTIONS = 4`).
+4. `AssistantPanel.tsx` displays the exact `Executed Tools:` badges alongside calculated findings and limitations.
+
+---
+
+## C. Phase 3 Architecture Diagrams
+
+```mermaid
+flowchart TD
+    Q["User Question + mode + chat_id"] --> CS["SQLite ChatStore (Load AnalyticalContext)"]
+    CS --> M{"mode == 'deep' or Workflow?"}
+    M -->|Yes| WF["agent_workflow.py (<=4 Validated Tools)"]
+    M -->|No| CR["context_resolver.py (Follow-up?)"]
+    CR -->|Yes| EX["validate + DuckDB Execute"]
+    CR -->|No| DET["Phase 2 Deterministic NLP"]
+    DET -->|No + mode != 'local'| LLM["OpenAILLMPlanner (Schema-Only)"]
+    WF --> SAVE["Save Messages + Updated Context to SQLite"]
+    EX --> SAVE
+    LLM --> SAVE
+```
+
+---
+
+## D. Phase 3 Technical Concepts
+
+- **Structured Conversation Memory:** Storing compact JSON metadata (`last_metric`, `last_top_entity`, `last_plan`) instead of sending long chat transcripts saves tokens and keeps follow-ups deterministic.
+- **Query-Plan Inheritance:** Cloning `last_plan` and modifying only `chart_type` or `filters` ensures `"Display that as a pie chart"` runs exact SQL without re-guessing columns.
+- **Grounded Generation:** Computing numbers in DuckDB/Pandas *before* optional LLM narration ensures the LLM interprets facts rather than inventing statistics.
+- **Controlled Agentic Workflow:** A bounded tool-execution loop (`MAX_TOOL_EXECUTIONS = 4`) with explicit schema validation and visible tool traces—not an unconstrained autonomous agent.
+- **SQLite Persistence:** `sqlite3` stores chat metadata and history in `data/db/queryon.db` while DuckDB remains the in-memory SQL analytics engine.
+
+---
+
+## E. Phase 3 Comparison vs. Existing Tools
+
+- **Power BI / Tableau:** Offer enterprise semantic models and cross-filtering; QUERYON focuses on conversational multi-chat CSV workspaces with transparent provenance, SQLite chat isolation, and explicit `Local / Smart / Deep` cost controls.
+- **Standard LLM Chatbots:** Often lose track of filters or hallucinate explanations; QUERYON resets context cleanly per dataset and restricts diagnostics to observed metrics.
+
+---
+
+## F. 15 Phase 3 Interview Questions & Answers
+
+1. **Why use SQLite for chats and DuckDB for queries?** SQLite is built for small row-based metadata/history persistence on disk; DuckDB is optimized for fast in-memory column aggregations over DataFrames. *(Keywords: OLTP vs OLAP, separation of concerns)*
+2. **How does `"Show its monthly trend"` know what `"its"` means?** `AnalyticalContext` stores `last_top_entity="North"` and `last_top_group_column="region"`; `resolve_follow_up()` turns `"its"` into `WHERE region = 'North'`. *(Keywords: Pronoun resolution, structured memory)*
+3. **What happens if the user asks `"Show its monthly trend"` with no prior question?** `resolve_follow_up()` returns `route="clarification"` instead of guessing. *(Keywords: Ambiguity handling)*
+4. **How do you prevent filters from leaking across datasets?** Switching datasets on a chat resets `analytical_context_json = '{}'`, and `AnalyticalContext.from_dict()` verifies `ctx.dataset_id == active_dataset_id`. *(Keywords: Context isolation)*
+5. **What is the difference between `Local`, `Smart`, and `Deep` modes?** `Local` enforces 0 LLM calls; `Smart` uses deterministic NLP first with LLM fallback; `Deep` runs a bounded multi-tool workflow. *(Keywords: Analysis modes, cost control)*
+6. **How does QUERYON answer `"Why is Mouse underperforming?"` safely?** `diagnose_entity_performance()` computes entity averages/totals/margins vs. dataset averages and explicitly notes that external causes (like marketing) are not in the CSV. *(Keywords: Grounded reasoning, causal discipline)*
+7. **How did you improve IQR anomaly explanations in Phase 3?** Every outlier now includes `excess_amount`, `excess_pct` beyond the bound, plain-English `implication`, and `limitation`. *(Keywords: Explainable statistics)*
+8. **What is shown in `"How this was calculated"`?** Source dataset, scope, columns used, filters, aggregation, grouping, SQL + bound parameters, route, LLM calls, and execution time—never private chain-of-thought. *(Keywords: Provenance, auditability)*
+9. **How do you bound your agentic workflow so it doesn't loop forever?** `MAX_TOOL_EXECUTIONS = 4` caps tool steps, and `OpenAILLMPlanner` has `timeout=15s` and `max_tokens=350`. *(Keywords: Bounded workflow, guardrails)*
+10. **What happens if a user opens an old chat whose dataset was deleted?** `chats.py` annotates `dataset_available: false` so the UI handles it gracefully without crashing. *(Keywords: Graceful degradation)*
+11. **How are multiple chats isolated between users?** Every SQLite query filters by `WHERE chat_id = ? AND session_id = ?` using `X-Session-ID`. *(Keywords: Session ownership)*
+12. **How do automated insights avoid misleading percentages?** `insights.py` checks `grand_total > 0` and `v0 != 0` before computing shares or % changes. *(Keywords: Zero-denominator guard)*
+13. **Why did you avoid LangChain/CrewAI for workflows?** A small Python orchestrator (`agent_workflow.py`) gives full transparency, predictable tool limits, and zero heavy dependencies. *(Keywords: Simplicity, control)*
+14. **Can `Local` mode ever secretly call an external API?** No—`router.py` explicitly returns an `unsupported` message before touching `OpenAILLMPlanner` when `mode == "local"`. *(Keywords: Strict mode enforcement)*
+15. **What is the limitation of browser `X-Session-ID` persistence?** Clearing `localStorage` creates a new session ID; real multi-device user accounts require authentication (`HOLD` in Phase 4). *(Keywords: Prototype boundary)*

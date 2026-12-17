@@ -117,8 +117,28 @@ export interface AnomalyItem {
   lower_bound: number;
   upper_bound: number;
   direction: 'high' | 'low';
+  excess_amount?: number;
+  excess_pct?: number | null;
   reason: string;
+  implication?: string;
+  limitation?: string;
   row_preview: Record<string, string | number | boolean | null>;
+}
+
+export interface InsightItem {
+  title: string;
+  category: 'performance' | 'trend' | 'concentration' | 'quality' | 'anomaly';
+  summary: string;
+  supporting_calculation: string;
+  limitation?: string | null;
+}
+
+export interface InsightsResponse {
+  dataset_id: string;
+  filename: string;
+  insights: InsightItem[];
+  narrative_summary: string;
+  llm_used: boolean;
 }
 
 export interface SkippedAnomalyColumn {
@@ -159,11 +179,15 @@ export interface ChartResponse {
   disclosure: string | null;
 }
 
+export type AnalysisMode = 'local' | 'smart' | 'deep';
+
 export interface QueryResponse {
   dataset_id: string;
   filename: string;
   question: string;
   route: 'deterministic' | 'llm' | 'clarification' | 'unsupported';
+  mode?: AnalysisMode;
+  scope?: string;
   answer: string;
   columns: string[];
   rows: Record<string, string | number | boolean | null>[];
@@ -174,9 +198,31 @@ export interface QueryResponse {
   data_quality_warnings: string[];
   assumptions: string[];
   clarification_options: string[];
+  workflow_steps?: { tool: string; status: string; detail: string }[];
+  provenance?: Record<string, unknown>;
+  cache_hit?: boolean;
   llm_called: boolean;
   tokens_used: number;
   execution_ms: number;
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  response?: QueryResponse;
+  created_at: string;
+}
+
+export interface ChatWorkspace {
+  chat_id: string;
+  dataset_id: string | null;
+  dataset_filename: string | null;
+  dataset_available?: boolean;
+  title: string;
+  messages: ChatMessage[];
+  analytical_context: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface LLMUsageSummary {
@@ -187,5 +233,7 @@ export interface LLMUsageSummary {
   llm_calls: number;
   prompt_tokens: number;
   completion_tokens: number;
+  cache_hits?: number;
+  cache_misses?: number;
   llm_free_rate_pct: number;
 }

@@ -27,13 +27,15 @@ AggregationOp = Literal[
     "median",
 ]
 
-FilterOperator = Literal["=", "!=", ">", ">=", "<", "<=", "contains"]
+AnalysisMode = Literal["local", "smart", "deep"]
+
+FilterOperator = Literal["=", "!=", ">", ">=", "<", "<=", "contains", "in"]
 
 
 class FilterSpec(BaseModel):
     column: str
     operator: FilterOperator = "="
-    value: str | int | float
+    value: str | int | float | list[str | int | float]
 
 
 class SortSpec(BaseModel):
@@ -59,6 +61,13 @@ class QueryPlan(BaseModel):
 
 class QueryRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=500)
+    mode: AnalysisMode = "smart"
+    chat_id: Optional[str] = None
+    # Phase 4 scope fields (default entire dataset)
+    scope: Literal["entire", "filtered", "selected"] = "entire"
+    selected_row_indices: list[int] = Field(default_factory=list)
+    selected_columns: list[str] = Field(default_factory=list)
+    active_filters: list[FilterSpec] = Field(default_factory=list)
 
 
 class LLMUsageSummary(BaseModel):
@@ -69,6 +78,8 @@ class LLMUsageSummary(BaseModel):
     llm_calls: int
     prompt_tokens: int
     completion_tokens: int
+    cache_hits: int = 0
+    cache_misses: int = 0
     llm_free_rate_pct: float
 
 
@@ -77,6 +88,8 @@ class QueryResponse(BaseModel):
     filename: str
     question: str
     route: Literal["deterministic", "llm", "clarification", "unsupported"]
+    mode: AnalysisMode = "smart"
+    scope: str = "entire"
     answer: str
     columns: list[str] = Field(default_factory=list)
     rows: list[dict[str, Any]] = Field(default_factory=list)
@@ -87,6 +100,9 @@ class QueryResponse(BaseModel):
     data_quality_warnings: list[str] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
     clarification_options: list[str] = Field(default_factory=list)
+    workflow_steps: list[dict[str, str]] = Field(default_factory=list)
+    provenance: dict[str, Any] = Field(default_factory=dict)
+    cache_hit: bool = False
     llm_called: bool = False
     tokens_used: int = 0
     execution_ms: float = 0.0

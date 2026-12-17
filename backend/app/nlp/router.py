@@ -1,21 +1,28 @@
-"""Hybrid NLP router: deterministic-first, LLM fallback, usage tracking, and starter questions."""
+"""Hybrid NLP router: context memory, deterministic-first, modes, workflows, and usage tracking."""
 
 from threading import Lock
 from typing import Optional
 
 import pandas as pd
 
+from app.chat_store import chat_store
 from app.models import DatasetProfile
+from app.nlp.agent_workflow import run_controlled_workflow
+from app.nlp.context_resolver import (
+    AnalyticalContext,
+    resolve_follow_up,
+    update_context_from_result,
+)
 from app.nlp.intent_parser import parse_deterministic_intent
 from app.nlp.llm_provider import LLMPlannerProtocol, LLMUnavailableError, OpenAILLMPlanner
 from app.nlp.normalizer import normalize_question
 from app.nlp.query_executor import execute_query_plan
-from app.nlp.query_plan import LLMUsageSummary, QueryPlan, QueryResponse
+from app.nlp.query_plan import AnalysisMode, FilterSpec, LLMUsageSummary, QueryPlan, QueryResponse
 from app.nlp.query_validator import PlanValidationError, validate_query_plan
 
 
 class LLMUsageTracker:
-    """Thread-safe counter for deterministic vs. LLM-assisted queries and tokens."""
+    """Thread-safe counter for deterministic vs. LLM-assisted queries, cache, and tokens."""
 
     def __init__(self) -> None:
         self._lock = Lock()
@@ -26,10 +33,23 @@ class LLMUsageTracker:
         self.llm_calls = 0
         self.prompt_tokens = 0
         self.completion_tokens = 0
+        self.cache_hits = 0
+        self.cache_misses = 0
 
-    def record(self, route: str, llm_called: bool, prompt_tokens: int = 0, completion_tokens: int = 0) -> None:
+    def record(
+        self,
+        route: str,
+        llm_called: bool,
+        prompt_tokens: int = 0,
+        completion_tokens: int = 0,
+        cache_hit: bool = False,
+    ) -> None:
         with self._lock:
             self.total_questions += 1
+            if cache_hit:
+                self.cache_hits += 1
+            else:
+                self.cache_misses += 1
             if route == "deterministic":
                 self.deterministic_count += 1
             elif route == "llm":
@@ -44,7 +64,11 @@ class LLMUsageTracker:
     def summary(self) -> LLMUsageSummary:
         with self._lock:
             denom = max(self.total_questions, 1)
-            llm_free_pct = round((self.deterministic_count / denom) * 100, 2) if self.total_questions else 0.0
+            llm_free_pct = (
+                round((self.deterministic_count / denom) * 100, 2)
+                if self.total_questions
+                else 0.0
+            )
             return LLMUsageSummary(
                 total_questions=self.total_questions,
                 deterministic_count=self.deterministic_count,
@@ -53,6 +77,8 @@ class LLMUsageTracker:
                 llm_calls=self.llm_calls,
                 prompt_tokens=self.prompt_tokens,
                 completion_tokens=self.completion_tokens,
+                cache_hits=self.cache_hits,
+                cache_misses=self.cache_misses,
                 llm_free_rate_pct=llm_free_pct,
             )
 
@@ -65,6 +91,8 @@ class LLMUsageTracker:
             self.llm_calls = 0
             self.prompt_tokens = 0
             self.completion_tokens = 0
+            self.cache_hits = 0
+            self.cache_misses = 0
 
 
 usage_tracker = LLMUsageTracker()
@@ -86,9 +114,37 @@ def generate_starter_questions(profile: DatasetProfile) -> list[str]:
     if date_col and num_col:
         questions.append(f"Show monthly {num_col} trend")
 
+    questions.append("Run dataset health check")
     questions.append("Detect anomalies in the dataset")
-    questions.append("Find missing values")
-    return questions[:5]
+    return questions[:6]
+
+
+def _apply_scope_to_dataframe(
+    df: pd.DataFrame,
+    profile: DatasetProfile,
+    scope: str,
+    selected_row_indices: list[int],
+    active_filters: list[FilterSpec],
+) -> tuple[pd.DataFrame, str]:
+    """Apply explicit user scope ('entire', 'filtered', or 'selected') before analysis."""
+    working = df
+    scope_label = "entire"
+
+    if active_filters:
+        for flt in active_filters:
+            if flt.column in working.columns:
+                working = working[
+                    working[flt.column].astype(str).str.lower() == str(flt.value).strip().lower()
+                ]
+        scope_label = "filtered"
+
+    if scope == "selected" and selected_row_indices:
+        # 1-based row indices from Data Explorer -> 0-based iloc indices
+        valid_idx = [i - 1 for i in selected_row_indices if 0 <= (i - 1) < len(df)]
+        working = df.iloc[valid_idx]
+        scope_label = f"selected ({len(working)} rows)"
+
+    return working, scope_label
 
 
 def answer_question(
@@ -96,43 +152,166 @@ def answer_question(
     profile: DatasetProfile,
     question: str,
     llm_provider: Optional[LLMPlannerProtocol] = None,
+    mode: AnalysisMode = "smart",
+    session_id: Optional[str] = None,
+    chat_id: Optional[str] = None,
+    scope: str = "entire",
+    selected_row_indices: Optional[list[int]] = None,
+    active_filters: Optional[list[FilterSpec]] = None,
 ) -> QueryResponse:
-    """Route a natural-language question through deterministic NLP first, then LLM fallback."""
-    nq = normalize_question(question)
+    """Route question through context memory, deterministic NLP, controlled workflows, or LLM fallback."""
+    scoped_df, scope_label = _apply_scope_to_dataframe(
+        df,
+        profile,
+        scope=scope,
+        selected_row_indices=selected_row_indices or [],
+        active_filters=active_filters or [],
+    )
+    if scoped_df.empty:
+        return QueryResponse(
+            dataset_id=profile.dataset_id,
+            filename=profile.filename,
+            question=question,
+            route="unsupported",
+            mode=mode,
+            scope=scope_label,
+            answer="No rows remain in the selected scope or active filters.",
+            analytical_method="Scope filter validation",
+        )
 
-    # 1. Attempt deterministic parsing (0 LLM calls)
-    det_plan, handled = parse_deterministic_intent(nq, profile)
-    if handled and det_plan is not None:
+    # Load per-chat analytical context if chat_id provided
+    ctx = AnalyticalContext(dataset_id=profile.dataset_id)
+    if session_id and chat_id:
         try:
-            validated = validate_query_plan(det_plan, profile)
-            resp = execute_query_plan(df, profile, question, validated, route="deterministic")
+            chat = chat_store.get_chat(session_id, chat_id)
+            ctx = AnalyticalContext.from_dict(
+                chat.get("analytical_context", {}), profile.dataset_id
+            )
+        except KeyError:
+            pass
+
+    nq = normalize_question(question)
+    lower = nq.lower
+
+    def _finalize(resp: QueryResponse, executed_plan: Optional[QueryPlan] = None) -> QueryResponse:
+        nonlocal ctx
+        if executed_plan is not None:
+            ctx = update_context_from_result(ctx, executed_plan, resp.rows)
+        if session_id and chat_id:
+            try:
+                chat_store.append_exchange(
+                    session_id=session_id,
+                    chat_id=chat_id,
+                    user_question=question,
+                    assistant_response=resp.model_dump(),
+                    analytical_context=ctx.model_dump(),
+                )
+            except KeyError:
+                pass
+        return resp
+
+    # 1. Deep mode or multi-step workflow triggers (Health Check, Why underperforming?, Business Performance Report)
+    is_workflow_trigger = (
+        mode == "deep"
+        or any(k in lower for k in ("health check", "business performance", "complete report", "generate report"))
+        or lower.startswith("why ")
+    )
+    if is_workflow_trigger:
+        resp = run_controlled_workflow(
+            scoped_df,
+            profile,
+            question,
+            mode=mode,
+            scope=scope_label,
+            llm_provider=llm_provider if isinstance(llm_provider, OpenAILLMPlanner) else None,
+        )
+        usage_tracker.record(
+            route=resp.route,
+            llm_called=resp.llm_called,
+            completion_tokens=resp.tokens_used,
+        )
+        return _finalize(resp)
+
+    # 2. Structured Conversational Memory / Follow-up Resolution
+    followup_plan, followup_handled = resolve_follow_up(nq, profile, ctx)
+    if followup_handled and followup_plan is not None:
+        try:
+            validated = validate_query_plan(followup_plan, profile)
+            resp = execute_query_plan(
+                scoped_df, profile, question, validated, route="deterministic", mode=mode, scope=scope_label
+            )
             usage_tracker.record(route=resp.route, llm_called=False)
-            return resp
+            return _finalize(resp, validated)
         except PlanValidationError as exc:
             resp = execute_query_plan(
-                df,
+                scoped_df,
                 profile,
                 question,
                 QueryPlan(analysis_type="unsupported", reason=str(exc)),
                 route="unsupported",
+                mode=mode,
+                scope=scope_label,
             )
             usage_tracker.record(route="unsupported", llm_called=False)
-            return resp
+            return _finalize(resp)
 
-    # 2. LLM Fallback
+    # 3. Deterministic NLP Parsing (0 LLM calls)
+    det_plan, handled = parse_deterministic_intent(nq, profile)
+    if handled and det_plan is not None:
+        try:
+            validated = validate_query_plan(det_plan, profile)
+            resp = execute_query_plan(
+                scoped_df, profile, question, validated, route="deterministic", mode=mode, scope=scope_label
+            )
+            usage_tracker.record(route=resp.route, llm_called=False)
+            return _finalize(resp, validated)
+        except PlanValidationError as exc:
+            resp = execute_query_plan(
+                scoped_df,
+                profile,
+                question,
+                QueryPlan(analysis_type="unsupported", reason=str(exc)),
+                route="unsupported",
+                mode=mode,
+                scope=scope_label,
+            )
+            usage_tracker.record(route="unsupported", llm_called=False)
+            return _finalize(resp)
+
+    # 4. Local Mode strictly forbids external LLM calls
+    if mode == "local":
+        resp = QueryResponse(
+            dataset_id=profile.dataset_id,
+            filename=profile.filename,
+            question=question,
+            route="unsupported",
+            mode="local",
+            scope=scope_label,
+            answer=(
+                "Local Analysis mode prevented external LLM calls, and deterministic rules could not "
+                "unambiguously parse this phrasing. Try rephrasing with exact column names or switch to Smart Analysis."
+            ),
+            analytical_method="Local Deterministic Mode (0 LLM calls)",
+        )
+        usage_tracker.record(route="unsupported", llm_called=False)
+        return _finalize(resp)
+
+    # 5. Smart Mode LLM Fallback
     provider = llm_provider or OpenAILLMPlanner()
     try:
         llm_res = provider.plan_query(nq.original, profile)
         validated = validate_query_plan(llm_res.plan, profile)
         total_tok = llm_res.prompt_tokens + llm_res.completion_tokens
         resp = execute_query_plan(
-            df,
+            scoped_df,
             profile,
             question,
             validated,
             route="llm",
             llm_called=True,
             tokens_used=total_tok,
+            mode=mode,
+            scope=scope_label,
         )
         usage_tracker.record(
             route=resp.route,
@@ -140,15 +319,17 @@ def answer_question(
             prompt_tokens=llm_res.prompt_tokens,
             completion_tokens=llm_res.completion_tokens,
         )
-        return resp
+        return _finalize(resp, validated)
     except (LLMUnavailableError, PlanValidationError) as exc:
         resp = execute_query_plan(
-            df,
+            scoped_df,
             profile,
             question,
             QueryPlan(analysis_type="unsupported", reason=str(exc)),
             route="unsupported",
             llm_called=False,
+            mode=mode,
+            scope=scope_label,
         )
         usage_tracker.record(route="unsupported", llm_called=False)
-        return resp
+        return _finalize(resp)

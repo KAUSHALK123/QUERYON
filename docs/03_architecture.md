@@ -11,7 +11,8 @@
 | **Charts** | Recharts | Simple React integration, clean custom styling, supports Bar, Line, Pie, and Scatter charts, and easy to explain in interviews (Plotly.js not installed). | Active (Phase 1) |
 | **Testing** | Pytest + HTTPX | Fast deterministic unit and API integration tests. | Active (Phase 1–2) |
 | **NLP & Column Matching** | Python `re` + `RapidFuzz` | Deterministic normalization, synonym mapping, and fuzzy column matching (`0` LLM calls). | Active (Phase 2) |
-| **LLM Fallback** | Official `openai` SDK (tool calling) | Low-cost structured `submit_query_plan` fallback for complex questions when deterministic NLP cannot parse reliably. | Active (Phase 2) |
+| **LLM Fallback** | Official `openai` SDK (tool calling) | Low-cost structured `submit_query_plan` fallback + grounded `interpret_evidence` for complex questions. | Active (Phase 2–3) |
+| **Chat & Pin Persistence** | SQLite (`sqlite3` in `data/db/queryon.db`) | Lightweight local persistence for session-owned chat workspaces, structured memory, and pinned dashboard items. | Active (Phase 3–4) |
 
 ## 2. Project Folder Structure
 

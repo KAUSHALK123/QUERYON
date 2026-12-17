@@ -16,7 +16,12 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import type { AnomalyResponse, DashboardResponse, DatasetProfile } from '../types/api';
+import type {
+  AnomalyResponse,
+  DashboardResponse,
+  DatasetProfile,
+  InsightsResponse,
+} from '../types/api';
 import { GlassPanel } from './GlassPanel';
 import { KPICard } from './KPICard';
 
@@ -24,6 +29,7 @@ interface AnalyticsOverviewProps {
   profile: DatasetProfile;
   dashboard: DashboardResponse;
   anomalies: AnomalyResponse;
+  insights?: InsightsResponse | null;
   onNavigateTab: (tab: 'explorer' | 'charts' | 'quality') => void;
 }
 
@@ -31,6 +37,7 @@ export function AnalyticsOverview({
   profile,
   dashboard,
   anomalies,
+  insights,
   onNavigateTab,
 }: AnalyticsOverviewProps) {
   const primaryTrend = dashboard.time_trends[0] ?? null;
@@ -351,6 +358,41 @@ export function AnalyticsOverview({
           )}
         </GlassPanel>
       </div>
+
+      {/* Automated Grounded Business Insights */}
+      {insights && insights.insights.length > 0 && (
+        <GlassPanel variant="solid" className="p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-bold text-[var(--text-primary)]">
+                Automated Business Insights
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Calculated deterministically from {profile.filename} without guessing causal claims.
+              </p>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {insights.insights.map((ins, idx) => (
+              <div
+                key={idx}
+                className="rounded-xl border border-[var(--glass-border-subtle)] bg-white/30 dark:bg-black/15 p-3.5 space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[var(--text-primary)]">{ins.title}</span>
+                  <span className="rounded px-2 py-0.5 text-[10px] font-bold uppercase bg-[var(--ocean-blue)]/12 text-[var(--ocean-blue)]">
+                    {ins.category}
+                  </span>
+                </div>
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{ins.summary}</p>
+                <div className="text-[11px] font-mono text-[var(--text-muted)]">
+                  Evidence: {ins.supporting_calculation}
+                </div>
+              </div>
+            ))}
+          </div>
+        </GlassPanel>
+      )}
     </div>
   );
 }

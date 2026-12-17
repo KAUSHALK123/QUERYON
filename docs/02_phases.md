@@ -1,67 +1,54 @@
-# 02 — Development Phases & Roadmap
+# 02 — Development Phases & Roadmap (QUERYON)
 
-> **Statuses:** `NOT STARTED` | `IN PROGRESS` | `IMPLEMENTED — NOT VERIFIED` | `TESTED` | `BLOCKED`
-> Only mark tasks as `TESTED` after actually running and verifying them.
+> **Statuses:** `NOT STARTED` | `IN PROGRESS` | `IMPLEMENTED — NOT VERIFIED` | `TESTED` | `BLOCKED` | `HOLD`
 
 ---
 
 ## Phase 1 — CSV Data Analytics Platform (No LLM)
-- **Objective:** Build a standalone, deterministic data analytics platform (upload, validation, profiling, interactive preview, adaptive dashboard, 4 chart types, data quality checks, IQR anomaly detection).
-- **Features:** M01, M04 (backend + UI), M06 (IQR engine), S01 (data quality), E01 (foundation), E02 (unit tests).
-- **Estimated Effort:** 3–5 hours
-- **Dependencies:** None (strict `D:` drive isolation via `env.ps1`).
-- **Current Status:** `IMPLEMENTED — NOT VERIFIED` (Backend `TESTED` 13/13; Frontend built & integrated; live browser visual verification pending Chrome DevTools connection)
+- **Objective:** Standalone deterministic CSV analytics (upload, validation, profiling, Data Explorer, adaptive dashboard, 4 Recharts types, data quality, IQR anomalies, Ocean Liquid Glass UI).
+- **Estimated Effort:** 3–5 h | **Dependencies:** None | **Status:** `IMPLEMENTED — NOT VERIFIED` (Backend `TESTED` 13/13; Frontend built; browser screenshot capture pending Chrome remote debugging)
+- [x] (`TESTED`) D: drive `.venv`, FastAPI + Pandas + DuckDB backend, 3 sample CSVs, 13 pytest cases
+- [x] (`TESTED` build) Ocean Liquid Glass UI, `queryon-logo.svg`, cursive `Queryon` wordmark, 5 screens
+- [ ] (`BLOCKED` — Chrome remote debugging unavailable) Visual browser verification & screenshots
 
-### Phase 1 Implementation Checklist
-- [x] (`TESTED`) Set up Python 3.13 `.venv` on `D:` and install backend dependencies (`fastapi`, `uvicorn`, `pandas`, `duckdb`, `pydantic`, `python-multipart`, `pytest`, `httpx`)
-- [x] (`TESTED`) Create sample CSV datasets in `sample_data/` (`sales_data.csv`, `student_performance.csv`, `healthcare_visits.csv`) with known expected values
-- [x] (`TESTED`) Implement backend config & session isolation (`backend/app/config.py`, `backend/app/session_store.py`)
-- [x] (`TESTED`) Implement CSV validation & ingestion (`backend/app/services/csv_validator.py`)
-- [x] (`TESTED`) Implement dataset profiling & type detection (`backend/app/services/profiler.py`)
-- [x] (`TESTED`) Implement adaptive dashboard analytics (`backend/app/services/analytics.py`)
-- [x] (`TESTED`) Implement chart data generator for Bar, Line, Pie, Scatter (`backend/app/services/charts.py`)
-- [x] (`TESTED`) Implement data quality checks (`backend/app/services/data_quality.py`)
-- [x] (`TESTED`) Implement IQR anomaly detection (`backend/app/services/anomaly.py`)
-- [x] (`TESTED`) Implement FastAPI routes & bundled sample-loader (`backend/app/main.py`, `backend/app/routes/datasets.py`)
-- [x] (`TESTED`) Write & run pytest suite verifying all 3 sample datasets and edge cases (13/13 passed)
-- [x] (`TESTED`) Confirm charting library (`Recharts`) and inspect user UI reference images
-- [x] (`TESTED` build) Scaffold React + TypeScript + Tailwind + Recharts + Lucide frontend and implement all 5 Liquid Glass screens (`UploadWorkspace`, `AnalyticsOverview`, `DataExplorer`, `ChartStudio`, `DataQualityView`)
-- [x] (`TESTED` build) Refine Queryon branding (`queryon-logo.svg` liquid glass Q logo & favicon, `Dancing Script` cursive wordmark) and complete `docs/FEATURE_AUDIT.md`
-- [ ] (`BLOCKED` — Chrome remote debugging unavailable) Verify end-to-end frontend + backend integration visually in browser and capture screenshots
+## Phase 2 — Hybrid NLP & LLM-Assisted Query Engine
+- **Objective:** Deterministic-first NLP + RapidFuzz column matching + Pydantic `QueryPlan` + parameterized DuckDB SQL + OpenAI tool-calling fallback + Assistant UI.
+- **Estimated Effort:** 3–5 h | **Dependencies:** Phase 1 | **Status:** `TESTED` (Deterministic + Mock LLM; Live LLM `BLOCKED` without API key)
+- [x] (`TESTED`) `normalizer.py`, `column_matcher.py` (RapidFuzz), `intent_parser.py`, `query_plan.py`, `query_validator.py`, `sql_builder.py`, `query_executor.py`, `answer_builder.py`
+- [x] (`TESTED` mock) `llm_provider.py` (`OpenAILLMPlanner`) + `router.py` (`LLMUsageTracker`)
+- [x] (`TESTED` build) `AssistantPanel.tsx` + quick floating dock + 19/19 pytest + 10/10 benchmark
 
-### Phase 1 Acceptance Criteria
-- Multiple CSVs can be uploaded, listed, switched, and removed with session isolation. (Backend `TESTED`)
-- Invalid CSVs (empty, malformed, non-CSV, duplicate/blank headers, oversized) are rejected with clear errors. (Backend `TESTED`)
-- Data preview supports pagination, search, sorting, and filtering. (Backend `TESTED`)
-- Dashboard adapts to different schemas (sales, students, healthcare) using real calculations. (Backend `TESTED`)
-- All 4 chart types (Bar, Line, Pie, Scatter) validate column compatibility and render real data. (Backend `TESTED`)
-- Missing values, duplicates, constant columns, and IQR anomalies are detected and explained. (Backend `TESTED`)
-- Zero LLM calls made in Phase 1. (`TESTED`)
+## Phase 3 — Conversational Intelligence & Grounded AI Reasoning
+- **Objective:** Multi-chat SQLite workspaces, structured conversational memory (`it`/`that`/trends/comparisons), grounded insights & "Why underperforming?", anomaly explanations, "How this was calculated" provenance, Local/Smart/Deep modes, and controlled analytical agent workflows.
+- **Estimated Effort:** 3–4 h | **Dependencies:** Phase 2 | **Status:** `TESTED` (Deterministic + SQLite + Mock/Unavailable LLM; Live LLM `BLOCKED` without `LLM_API_KEY`)
+- [ ] (`BLOCKED` — no `LLM_API_KEY` in `.env`) 3.1 Verify live LLM config & grounded interpretation (`llm_provider.py`)
+- [x] (`TESTED`) 3.2 Multiple chat workspaces persisted in SQLite (`data/db/queryon.db`) with `X-Session-ID` ownership (`chat_store.py`, `routes/chats.py`)
+- [x] (`TESTED`) 3.3 Structured conversational memory & follow-up resolution (`context_resolver.py`)
+- [x] (`TESTED`) 3.4–3.6 Automated business insights, grounded diagnostics, and intelligent IQR anomaly explanations (`services/insights.py`, `anomaly.py`)
+- [x] (`TESTED` build) 3.7 Expandable "How this was calculated" provenance panel (`AssistantPanel.tsx`)
+- [x] (`TESTED`) 3.8–3.9 Analysis modes (`local` / `smart` / `deep`) & controlled multi-step agent workflow (`nlp/agent_workflow.py`)
+- [x] (`TESTED`) 3.10 Phase 3 pytest suite (`23/23` total passing), frontend build, docs, `INTERVIEW_PREP.md`, local commit
 
----
+## Phase 4 — Interactive Analytics, Bonus Features & Optimization
+- **Objective:** Power BI-style drag-and-drop Chart Studio, selected rows/columns scope, chart cross-filtering, custom pinned dashboard, multi-file joins, non-destructive data cleaning, HTML/CSV/SQL exports, query caching, LLM usage dashboard, structured logging, correlation analysis, and 30+ question evaluation.
+- **Estimated Effort:** 3–4 h | **Dependencies:** Phase 3 | **Status:** `NOT STARTED`
+- [ ] 4.1 Drag-and-drop Chart Studio (`ChartStudio.tsx`)
+- [ ] 4.2 Selected rows & columns analysis (`DataExplorer.tsx` + backend scope filter)
+- [ ] 4.3 Interactive chart cross-filtering (`App.tsx` shared filters)
+- [ ] 4.4 Custom dashboard pinning (`chat_store.py` SQLite table + `PinnedDashboard.tsx`)
+- [ ] 4.5–4.6 Smart suggested questions & answer actions (visualize, change chart, pin, copy SQL, export CSV)
+- [ ] 4.7 Multi-file DuckDB join builder (`services/joiner.py`)
+- [ ] 4.8 Non-destructive data cleaning workspace (`services/cleaner.py`)
+- [ ] 4.9 Level 1–3 Export reports (CSV, SQL, self-contained HTML print-to-PDF) (`services/exporter.py`)
+- [ ] 4.10 Session & dataset-version-scoped query cache (`nlp/cache.py`)
+- [ ] 4.11 & 4.13 LLM usage/performance panel & structured Python logging (`logging_config.py`)
+- [ ] 4.14–4.15 Correlation analysis (`services/analytics.py`) & 30+ question evaluation suite (`test_evaluation.py`)
+- [ ] 4.16–4.18 `HOLD`: Forecasting, genuine semantic search, authentication, scheduled email automation (document only unless time remains)
 
-## Phase 2 — Natural Language Processing & Query Engine
-- **Objective:** Answer natural-language questions accurately using deterministic planning first and structured LLM fallback when needed, compiling to parameterized DuckDB SQL.
-- **Features:** M02, M05
-- **Estimated Effort:** 3–5 hours
-- **Dependencies:** Phase 1 complete + user approval of NLP strategy & LLM provider.
-- **Current Status:** `IMPLEMENTED — VERIFIED` (19/19 pytest + 10/10 evaluation + frontend build pass; live LLM key not configured so LLM fallback verified via mock provider)
-- [x] (`TESTED`) Implement question normalizer (`normalizer.py`) and ordered column matcher with RapidFuzz (`column_matcher.py`)
-- [x] (`TESTED`) Implement deterministic intent & rule-based planner (`intent_parser.py`)
-- [x] (`TESTED`) Implement shared Pydantic `QueryPlan` & validator (`query_plan.py`, `query_validator.py`)
-- [x] (`TESTED`) Implement parameterized DuckDB SQL compiler & executor (`sql_builder.py`, `query_executor.py`, `answer_builder.py`)
-- [x] (`TESTED` with mock / key-unavailable handling) Implement OpenAI-compatible structured tool-calling fallback & usage tracker (`llm_provider.py`, `router.py`)
-- [x] (`TESTED` build) Implement `AssistantPanel.tsx`, quick question dock, route badges, and copyable SQL evidence drawer
-- [x] (`TESTED`) Write pytest cases for query validation, SQL injection safety, ambiguity clarification, and known answers (`test_phase2.py`)
-
-## Phase 3 — Intelligent AI Analyst
-- **Status:** `NOT STARTED`
-- **Dependencies:** Phase 2 complete + user approval.
-
-## Phase 4 — Trust, Optimization & Differentiation
-- **Status:** `NOT STARTED`
-- **Dependencies:** Phase 3 complete + user approval.
-
-## Phase 5 — Testing, Documentation & Submission
-- **Status:** `NOT STARTED`
-- **Dependencies:** Phases 1–3 complete.
+## Phase 5 — Final Testing, Reliability & Submission
+- **Objective:** Complete assignment audit, full regression + security tests, UI polish check, production README + demo script + Docker support, `INTERVIEW_PREP.md` Phase 5 section, local commit.
+- **Estimated Effort:** 1–2 h | **Dependencies:** Phases 1–4 | **Status:** `NOT STARTED`
+- [ ] 5.1 Complete PDF requirements audit (`docs/FEATURE_AUDIT.md`)
+- [ ] 5.2 Run all backend pytest suites, evaluation benchmark, `tsc && vite build`, live server checks
+- [ ] 5.3–5.4 Finalize `README.md`, `Dockerfile`, `.dockerignore`, demo video script & instructions
+- [ ] 5.5 Security review + `INTERVIEW_PREP.md` Phase 5 + local commit

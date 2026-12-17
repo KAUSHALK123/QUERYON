@@ -170,3 +170,42 @@ class OpenAILLMPlanner:
             prompt_tokens=int(usage.prompt_tokens) if usage and usage.prompt_tokens else 0,
             completion_tokens=int(usage.completion_tokens) if usage and usage.completion_tokens else 0,
         )
+
+    def interpret_evidence(
+        self,
+        question: str,
+        profile: DatasetProfile,
+        evidence_text: str,
+    ) -> tuple[str, int, int]:
+        """Generate grounded plain-English interpretation strictly from computed evidence."""
+        if not self.api_key:
+            raise LLMUnavailableError("LLM_API_KEY is not configured.")
+
+        client = OpenAI(
+            api_key=self.api_key,
+            base_url=self.base_url,
+            timeout=self.timeout,
+            max_retries=1,
+        )
+        system_msg = (
+            f"You are QUERYON interpreting verified statistics from '{profile.filename}'. "
+            "ONLY cite numbers present in the supplied evidence. Distinguish observed facts from "
+            "possible interpretations, and state limitations if causal evidence is absent."
+        )
+        try:
+            resp = client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {"role": "system", "content": system_msg},
+                    {"role": "user", "content": f"Question: {question}\nEvidence:\n{evidence_text}"},
+                ],
+                max_tokens=self.max_tokens,
+                temperature=0.1,
+            )
+            content = (resp.choices[0].message.content or "").strip()
+            usage = resp.usage
+            p_tok = int(usage.prompt_tokens) if usage and usage.prompt_tokens else 0
+            c_tok = int(usage.completion_tokens) if usage and usage.completion_tokens else 0
+            return content, p_tok, c_tok
+        except Exception as exc:
+            raise LLMUnavailableError(f"LLM interpretation failed: {exc}") from exc

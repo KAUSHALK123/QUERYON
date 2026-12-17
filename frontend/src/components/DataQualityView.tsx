@@ -170,8 +170,11 @@ export function DataQualityView({ quality, anomalies }: DataQualityViewProps) {
                     <td className="py-2.5 px-3 text-right text-[var(--text-secondary)]">
                       {item.upper_bound}
                     </td>
-                    <td className="py-2.5 pl-3 text-[var(--text-secondary)] max-w-md">
-                      {item.reason}
+                    <td className="py-2.5 pl-3 text-[var(--text-secondary)] max-w-md space-y-1">
+                      <div>{item.reason}</div>
+                      {item.implication && (
+                        <div className="text-[11px] text-[var(--text-muted)]">{item.implication}</div>
+                      )}
                     </td>
                   </tr>
                 ))}

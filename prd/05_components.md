@@ -31,3 +31,7 @@
 ## 7. Hybrid NLP & LLM-Assisted Query Engine (`backend/app/nlp/`)
 - **What it does:** Answers natural-language questions about the active CSV using deterministic rules + RapidFuzz column matching first (`0` LLM calls), falling back to an OpenAI-compatible structured tool-calling planner only when needed.
 - **How it works:** Normalizes the question (`normalizer.py`), matches columns (`column_matcher.py`), parses intents (`intent_parser.py`), validates the `QueryPlan` with Pydantic (`query_validator.py`), compiles parameterized DuckDB SQL (`sql_builder.py`), and executes it in `query_executor.py`.
+
+## 8. Conversational Memory, Multi-Chat SQLite & Controlled Workflows (`backend/app/chat_store.py`, `context_resolver.py`, `agent_workflow.py`, `services/insights.py`)
+- **What it does:** Persists independent chat sessions in SQLite (`data/db/queryon.db`), resolves pronoun follow-ups (`"its monthly trend"`, `"compare it with South"`), computes automated insights/diagnostics, and runs bounded multi-tool Deep workflows with `Local / Smart / Deep` modes.
+- **How it works:** Saves compact `AnalyticalContext` JSON per chat (resetting on dataset change), runs deterministic stats before optional LLM narration, and caps Deep workflows at 4 validated tool calls.

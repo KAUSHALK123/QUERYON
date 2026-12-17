@@ -30,7 +30,11 @@ def compile_plan_to_sql(
 
     for flt in plan.filters:
         q_col = quote_ident(flt.column)
-        if flt.operator == "contains":
+        if flt.operator == "in" and isinstance(flt.value, list) and flt.value:
+            placeholders = ", ".join("LOWER(?)" for _ in flt.value)
+            where_clauses.append(f"LOWER(CAST({q_col} AS VARCHAR)) IN ({placeholders})")
+            params.extend(str(v) for v in flt.value)
+        elif flt.operator == "contains":
             where_clauses.append(f"LOWER(CAST({q_col} AS VARCHAR)) LIKE LOWER(?)")
             params.append(f"%{flt.value}%")
         else:

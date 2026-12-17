@@ -7,8 +7,13 @@ import {
   Code2,
   Copy,
   Cpu,
+  Download,
+  Edit3,
+  MessageSquarePlus,
   Send,
   Terminal,
+  Trash2,
+  Wrench,
 } from 'lucide-react';
 import {
   Bar,
@@ -24,12 +29,27 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { getDatasetSuggestions, queryDataset } from '../services/api';
-import type { DatasetProfile, QueryResponse } from '../types/api';
+import {
+  attachDatasetToChat,
+  createChat,
+  deleteChat,
+  getDatasetSuggestions,
+  listChats,
+  queryDataset,
+  renameChat,
+} from '../services/api';
+import type {
+  AnalysisMode,
+  ChatWorkspace,
+  DatasetProfile,
+  QueryResponse,
+} from '../types/api';
 import { GlassPanel } from './GlassPanel';
 
 interface AssistantPanelProps {
   profile: DatasetProfile;
+  datasets: DatasetProfile[];
+  onSelectDataset: (datasetId: string) => void;
   initialQuestion?: string | null;
   onConsumeInitialQuestion?: () => void;
 }
@@ -43,7 +63,8 @@ const ROUTE_BADGE: Record<QueryResponse['route'], { label: string; style: string
   },
   llm: {
     label: 'LLM-Assisted Analysis',
-    style: 'bg-[var(--turquoise)]/18 text-[var(--ocean-deep)] dark:text-[var(--aqua)] border-[var(--turquoise)]/35',
+    style:
+      'bg-[var(--turquoise)]/18 text-[var(--ocean-deep)] dark:text-[var(--aqua)] border-[var(--turquoise)]/35',
   },
   clarification: {
     label: 'Clarification Needed',
@@ -55,11 +76,40 @@ const ROUTE_BADGE: Record<QueryResponse['route'], { label: string; style: string
   },
 };
 
+const MODES: { id: AnalysisMode; label: string; desc: string }[] = [
+  { id: 'local', label: 'Local', desc: '0 LLM calls · Rules + DuckDB only' },
+  { id: 'smart', label: 'Smart', desc: 'Default · Rules first, LLM fallback' },
+  { id: 'deep', label: 'Deep', desc: 'Multi-tool workflow + grounded synthesis' },
+];
+
+function downloadRowsCsv(filename: string, columns: string[], rows: Record<string, unknown>[]) {
+  const esc = (v: unknown) => {
+    const s = v === null || v === undefined ? '' : String(v);
+    return s.includes(',') || s.includes('"') || s.includes('\n')
+      ? `"${s.replace(/"/g, '""')}"`
+      : s;
+  };
+  const header = columns.map(esc).join(',');
+  const body = rows.map((r) => columns.map((c) => esc(r[c])).join(',')).join('\n');
+  const blob = new Blob([`${header}\n${body}`], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export function AssistantPanel({
   profile,
+  datasets,
+  onSelectDataset,
   initialQuestion,
   onConsumeInitialQuestion,
 }: AssistantPanelProps) {
+  const [chats, setChats] = useState<ChatWorkspace[]>([]);
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
+  const [mode, setMode] = useState<AnalysisMode>('smart');
   const [question, setQuestion] = useState('');
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [history, setHistory] = useState<QueryResponse[]>([]);
@@ -67,15 +117,122 @@ export function AssistantPanel({
   const [error, setError] = useState<string | null>(null);
   const [expandedEvidence, setExpandedEvidence] = useState<Record<number, boolean>>({});
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameText, setRenameText] = useState('');
 
+  // Load chats from SQLite on mount
   useEffect(() => {
-    setHistory([]);
-    setError(null);
-    setExpandedEvidence({});
+    listChats()
+      .then(async (existing) => {
+        if (existing.length > 0) {
+          setChats(existing);
+          const first = existing[0];
+          setActiveChatId(first.chat_id);
+          const responses = first.messages
+            .filter((m) => m.role === 'assistant' && m.response)
+            .map((m) => m.response!)
+            .reverse();
+          setHistory(responses);
+        } else {
+          const created = await createChat({
+            dataset_id: profile.dataset_id,
+            title: `${profile.filename} Analysis`,
+          });
+          setChats([created]);
+          setActiveChatId(created.chat_id);
+          setHistory([]);
+        }
+      })
+      .catch(() => {
+        setChats([]);
+      });
+  }, []);
+
+  // Refresh suggestions when active dataset changes
+  useEffect(() => {
     getDatasetSuggestions(profile.dataset_id)
       .then(setSuggestions)
       .catch(() => setSuggestions([]));
   }, [profile.dataset_id]);
+
+  const activeChat = chats.find((c) => c.chat_id === activeChatId) ?? null;
+
+  async function handleNewChat() {
+    try {
+      const created = await createChat({
+        dataset_id: profile.dataset_id,
+        title: `${profile.filename} Chat ${chats.length + 1}`,
+      });
+      setChats((prev) => [created, ...prev]);
+      setActiveChatId(created.chat_id);
+      setHistory([]);
+      setExpandedEvidence({});
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to create chat.');
+    }
+  }
+
+  function handleSelectChat(chat: ChatWorkspace) {
+    setActiveChatId(chat.chat_id);
+    const responses = chat.messages
+      .filter((m) => m.role === 'assistant' && m.response)
+      .map((m) => m.response!)
+      .reverse();
+    setHistory(responses);
+    setExpandedEvidence({});
+    setError(null);
+    if (chat.dataset_id && datasets.some((d) => d.dataset_id === chat.dataset_id)) {
+      onSelectDataset(chat.dataset_id);
+    }
+  }
+
+  async function handleAttachCurrentDataset() {
+    if (!activeChatId) return;
+    try {
+      const updated = await attachDatasetToChat(activeChatId, profile.dataset_id);
+      setChats((prev) => prev.map((c) => (c.chat_id === updated.chat_id ? updated : c)));
+    } catch {
+      // ignore
+    }
+  }
+
+  async function handleRenameSubmit(chatId: string) {
+    if (!renameText.trim()) {
+      setRenamingId(null);
+      return;
+    }
+    try {
+      const updated = await renameChat(chatId, renameText.trim());
+      setChats((prev) => prev.map((c) => (c.chat_id === updated.chat_id ? updated : c)));
+    } finally {
+      setRenamingId(null);
+    }
+  }
+
+  async function handleDeleteChat(chatId: string) {
+    try {
+      await deleteChat(chatId);
+      setChats((prev) => {
+        const remaining = prev.filter((c) => c.chat_id !== chatId);
+        if (activeChatId === chatId) {
+          const next = remaining[0] ?? null;
+          setActiveChatId(next?.chat_id ?? null);
+          setHistory(
+            next
+              ? next.messages
+                  .filter((m) => m.role === 'assistant' && m.response)
+                  .map((m) => m.response!)
+                  .reverse()
+              : []
+          );
+        }
+        return remaining;
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to delete chat.');
+    }
+  }
 
   async function submitQuestion(qText: string) {
     const trimmed = qText.trim();
@@ -84,9 +241,28 @@ export function AssistantPanel({
     setError(null);
 
     try {
-      const res = await queryDataset(profile.dataset_id, trimmed);
+      let targetChatId = activeChatId;
+      if (!targetChatId) {
+        const created = await createChat({
+          dataset_id: profile.dataset_id,
+          title: `${profile.filename} Analysis`,
+        });
+        setChats((prev) => [created, ...prev]);
+        targetChatId = created.chat_id;
+        setActiveChatId(targetChatId);
+      } else if (activeChat && activeChat.dataset_id !== profile.dataset_id) {
+        await attachDatasetToChat(targetChatId, profile.dataset_id);
+      }
+
+      const res = await queryDataset(profile.dataset_id, trimmed, {
+        mode,
+        chat_id: targetChatId,
+      });
       setHistory((prev) => [res, ...prev]);
       setQuestion('');
+
+      // Sync persisted chats list
+      listChats().then(setChats).catch(() => {});
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Query execution failed.');
     } finally {
@@ -108,22 +284,133 @@ export function AssistantPanel({
   }
 
   return (
-    <div className="space-y-5">
-      {/* Floating Liquid Glass Query Dock */}
+    <div className="space-y-4">
+      {/* Multi-Chat Workspace Bar */}
+      <GlassPanel variant="glass" className="p-3.5 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2 overflow-x-auto max-w-full pb-0.5">
+          <button
+            type="button"
+            onClick={() => void handleNewChat()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--ocean-deep)] text-[var(--pearl)] px-3 py-1.5 text-xs font-semibold hover:opacity-90 cursor-pointer shrink-0"
+          >
+            <MessageSquarePlus className="w-3.5 h-3.5" />
+            New Chat
+          </button>
+
+          {chats.map((chat) => {
+            const isActive = chat.chat_id === activeChatId;
+            return (
+              <div
+                key={chat.chat_id}
+                className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs transition-colors shrink-0 ${
+                  isActive
+                    ? 'bg-[var(--ocean-blue)]/18 border-[var(--ocean-blue)]/45 text-[var(--text-primary)] font-semibold'
+                    : 'bg-white/30 dark:bg-black/20 border-[var(--glass-border)] text-[var(--text-secondary)]'
+                }`}
+              >
+                {renamingId === chat.chat_id ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      void handleRenameSubmit(chat.chat_id);
+                    }}
+                  >
+                    <input
+                      autoFocus
+                      value={renameText}
+                      onChange={(e) => setRenameText(e.target.value)}
+                      onBlur={() => void handleRenameSubmit(chat.chat_id)}
+                      className="w-28 bg-transparent text-xs focus:outline-none"
+                    />
+                  </form>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectChat(chat)}
+                    className="max-w-[140px] truncate cursor-pointer"
+                    title={`${chat.title}${chat.dataset_filename ? ` (${chat.dataset_filename})` : ''}`}
+                  >
+                    {chat.title}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  aria-label="Rename chat"
+                  onClick={() => {
+                    setRenamingId(chat.chat_id);
+                    setRenameText(chat.title);
+                  }}
+                  className="opacity-60 hover:opacity-100 p-0.5 cursor-pointer"
+                >
+                  <Edit3 className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Delete chat"
+                  onClick={() => void handleDeleteChat(chat.chat_id)}
+                  className="opacity-60 hover:opacity-100 hover:text-[var(--coral)] p-0.5 cursor-pointer"
+                >
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* AI Analysis Mode Selector */}
+        <div className="flex items-center gap-1 rounded-xl p-1 bg-white/30 dark:bg-black/25 border border-[var(--glass-border)]">
+          {MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => setMode(m.id)}
+              title={m.desc}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                mode === m.id
+                  ? 'bg-[var(--ocean-deep)] text-[var(--pearl)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+      </GlassPanel>
+
+      {/* Dataset mismatch notice inside chat */}
+      {activeChat && activeChat.dataset_id && activeChat.dataset_id !== profile.dataset_id && (
+        <GlassPanel variant="solid" className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 border border-[var(--amber)]/40">
+          <span className="text-xs text-[var(--text-secondary)]">
+            This chat was linked to <strong>{activeChat.dataset_filename || activeChat.dataset_id}</strong>.
+            Asking a question will switch this chat to <strong>{profile.filename}</strong> and reset context.
+          </span>
+          <button
+            type="button"
+            onClick={() => void handleAttachCurrentDataset()}
+            className="rounded-lg bg-[var(--ocean-deep)] text-[var(--pearl)] px-2.5 py-1 text-[11px] font-semibold cursor-pointer"
+          >
+            Attach {profile.filename}
+          </button>
+        </GlassPanel>
+      )}
+
+      {/* Query Dock */}
       <GlassPanel variant="glass" className="p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-bold text-[var(--text-primary)]">
-              Ask Queryon · Hybrid Analytical Assistant
+              Ask Queryon · {MODES.find((m) => m.id === mode)?.label} Analysis
             </h2>
             <p className="text-xs text-[var(--text-secondary)]">
               Active dataset: <strong className="text-[var(--text-primary)]">{profile.filename}</strong>{' '}
-              ({profile.row_count.toLocaleString()} rows · {profile.column_count} cols)
+              ({profile.row_count.toLocaleString()} rows · {profile.column_count} cols) ·{' '}
+              {MODES.find((m) => m.id === mode)?.desc}
             </p>
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white/30 dark:bg-black/25 border border-[var(--glass-border)] px-3 py-1 text-[11px] font-semibold text-[var(--text-secondary)]">
             <Cpu className="w-3.5 h-3.5 text-[var(--ocean-blue)]" />
-            Deterministic First · DuckDB SQL
+            {mode === 'local' ? '0 LLM Calls Guaranteed' : 'DuckDB + Grounded Context'}
           </span>
         </div>
 
@@ -138,7 +425,7 @@ export function AssistantPanel({
             type="text"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
-            placeholder={`Ask a question about ${profile.filename}...`}
+            placeholder={`Ask about ${profile.filename} or follow up ("Show its monthly trend", "Compare it with South")...`}
             aria-label="Ask a natural-language question"
             className="flex-1 rounded-xl border border-[var(--glass-border)] bg-white/65 dark:bg-black/25 px-4 py-2.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--ocean-blue)]"
           />
@@ -152,7 +439,6 @@ export function AssistantPanel({
           </button>
         </form>
 
-        {/* Dataset-aware Starter Questions */}
         {suggestions.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[11px] font-semibold text-[var(--text-muted)]">Try:</span>
@@ -182,11 +468,11 @@ export function AssistantPanel({
         <GlassPanel variant="solid" className="p-8 text-center">
           <Terminal className="w-6 h-6 text-[var(--ocean-blue)] mx-auto mb-2" />
           <h3 className="text-sm font-bold text-[var(--text-primary)]">
-            Ready for natural-language questions
+            Conversational Analytics Ready
           </h3>
           <p className="mt-1 text-xs text-[var(--text-secondary)] max-w-md mx-auto">
-            Ask for totals, averages, top/bottom rankings, monthly trends, missing values, or
-            anomalies. Every answer is computed from real data.
+            Ask a question, then follow up naturally with &ldquo;Show its monthly trend&rdquo;,
+            &ldquo;Compare it with South&rdquo;, or &ldquo;Display that as a bar chart&rdquo;.
           </p>
         </GlassPanel>
       ) : (
@@ -201,18 +487,43 @@ export function AssistantPanel({
                   <div className="text-xs font-semibold text-[var(--text-muted)]">
                     Q: <span className="text-[var(--text-primary)]">{item.question}</span>
                   </div>
-                  <span
-                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badge.style}`}
-                  >
-                    {badge.label}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {item.mode && (
+                      <span className="rounded-full bg-[var(--text-primary)]/6 px-2 py-0.5 text-[10px] font-bold uppercase text-[var(--text-secondary)]">
+                        {item.mode}
+                      </span>
+                    )}
+                    <span
+                      className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badge.style}`}
+                    >
+                      {badge.label}
+                    </span>
+                  </div>
                 </div>
+
+                {/* Controlled Workflow Tool Trace */}
+                {item.workflow_steps && item.workflow_steps.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl bg-[var(--ocean-blue)]/8 border border-[var(--ocean-blue)]/20 px-3 py-2">
+                    <Wrench className="w-3.5 h-3.5 text-[var(--ocean-blue)] shrink-0" />
+                    <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                      Executed Tools:
+                    </span>
+                    {item.workflow_steps.map((st, sIdx) => (
+                      <span
+                        key={sIdx}
+                        title={st.detail}
+                        className="rounded-md bg-white/50 dark:bg-black/25 px-2 py-0.5 text-[11px] font-mono text-[var(--text-primary)]"
+                      >
+                        {st.tool}
+                      </span>
+                    ))}
+                  </div>
+                )}
 
                 <p className="text-sm font-semibold text-[var(--text-primary)] leading-relaxed">
                   {item.answer}
                 </p>
 
-                {/* Clarification Chips */}
                 {item.route === 'clarification' && item.clarification_options.length > 0 && (
                   <div className="flex flex-wrap gap-2">
                     {item.clarification_options.map((opt) => (
@@ -228,7 +539,6 @@ export function AssistantPanel({
                   </div>
                 )}
 
-                {/* Data Quality Warnings */}
                 {item.data_quality_warnings.length > 0 && (
                   <div className="rounded-xl bg-[var(--amber)]/12 border border-[var(--amber)]/30 p-3 space-y-1">
                     {item.data_quality_warnings.map((w, wIdx) => (
@@ -240,7 +550,6 @@ export function AssistantPanel({
                   </div>
                 )}
 
-                {/* Result Table */}
                 {item.rows.length > 0 && (
                   <div className="overflow-x-auto rounded-xl border border-[var(--glass-border-subtle)]">
                     <table className="w-full text-left text-xs">
@@ -268,7 +577,6 @@ export function AssistantPanel({
                   </div>
                 )}
 
-                {/* Embedded Chart */}
                 {item.chart && item.chart.data.length > 0 && (
                   <div className="h-56 w-full pt-2">
                     <ResponsiveContainer width="100%" height="100%">
@@ -302,41 +610,75 @@ export function AssistantPanel({
                   </div>
                 )}
 
-                {/* Expandable Analytical Evidence */}
-                <div className="pt-2 border-t border-[var(--glass-border-subtle)]">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExpandedEvidence((prev) => ({ ...prev, [idx]: !prev[idx] }))
-                    }
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ocean-blue)] hover:underline cursor-pointer"
-                  >
-                    <Code2 className="w-3.5 h-3.5" />
-                    {isExpanded ? 'Hide Analytical Evidence' : 'View SQL & Analytical Evidence'}
-                    {isExpanded ? (
-                      <ChevronUp className="w-3.5 h-3.5" />
-                    ) : (
-                      <ChevronDown className="w-3.5 h-3.5" />
-                    )}
-                  </button>
+                {/* Actions + Expandable "How this was calculated" Provenance Panel */}
+                <div className="pt-2 border-t border-[var(--glass-border-subtle)] space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedEvidence((prev) => ({ ...prev, [idx]: !prev[idx] }))
+                      }
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ocean-blue)] hover:underline cursor-pointer"
+                    >
+                      <Code2 className="w-3.5 h-3.5" />
+                      {isExpanded ? 'Hide How This Was Calculated' : 'How This Was Calculated'}
+                      {isExpanded ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {item.rows.length > 0 && item.columns.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadRowsCsv(
+                              `queryon_result_${idx + 1}.csv`,
+                              item.columns,
+                              item.rows
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-[var(--glass-border)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)] hover:bg-[var(--ocean-blue)]/10 cursor-pointer"
+                        >
+                          <Download className="w-3 h-3" />
+                          Export CSV
+                        </button>
+                      )}
+                    </div>
+                  </div>
 
                   {isExpanded && (
-                    <div className="mt-3 space-y-2 rounded-xl bg-[var(--text-primary)]/[0.04] p-3.5 text-xs">
-                      <div className="flex flex-wrap gap-4 text-[var(--text-secondary)]">
-                        <span>
+                    <div className="space-y-2.5 rounded-xl bg-[var(--text-primary)]/[0.04] p-3.5 text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-[11px] text-[var(--text-secondary)]">
+                        <div>
+                          <strong>Source Dataset:</strong> {item.filename}
+                        </div>
+                        <div>
+                          <strong>Scope:</strong> {String(item.provenance?.scope ?? item.scope ?? 'entire')}
+                        </div>
+                        <div>
                           <strong>Method:</strong> {item.analytical_method}
-                        </span>
-                        <span>
-                          <strong>Dataset:</strong> {item.filename}
-                        </span>
-                        <span>
-                          <strong>Time:</strong> {item.execution_ms} ms
-                        </span>
-                        {item.llm_called && (
-                          <span>
-                            <strong>Tokens:</strong> {item.tokens_used}
-                          </span>
-                        )}
+                        </div>
+                        <div>
+                          <strong>Columns Used:</strong>{' '}
+                          {Array.isArray(item.provenance?.columns_used) &&
+                          (item.provenance.columns_used as string[]).length > 0
+                            ? (item.provenance.columns_used as string[]).join(', ')
+                            : 'Dataset metadata'}
+                        </div>
+                        <div>
+                          <strong>Filters:</strong>{' '}
+                          {Array.isArray(item.provenance?.filters_applied) &&
+                          (item.provenance.filters_applied as string[]).length > 0
+                            ? (item.provenance.filters_applied as string[]).join('; ')
+                            : 'None'}
+                        </div>
+                        <div>
+                          <strong>Timing & LLM:</strong> {item.execution_ms} ms ·{' '}
+                          {item.llm_called ? `${item.tokens_used} tokens` : '0 LLM calls'}
+                        </div>
                       </div>
 
                       {item.sql && (
@@ -374,7 +716,7 @@ export function AssistantPanel({
 
                       {item.assumptions.length > 0 && (
                         <div className="text-[11px] text-[var(--text-secondary)]">
-                          <strong>Assumptions:</strong> {item.assumptions.join(' ')}
+                          <strong>Assumptions & Limitations:</strong> {item.assumptions.join(' ')}
                         </div>
                       )}
                     </div>

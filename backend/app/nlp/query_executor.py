@@ -49,6 +49,8 @@ def execute_query_plan(
     route: str,
     llm_called: bool = False,
     tokens_used: int = 0,
+    mode: str = "smart",
+    scope: str = "entire",
 ) -> QueryResponse:
     """Run a validated QueryPlan and return a grounded QueryResponse."""
     t0 = time.perf_counter()
@@ -85,11 +87,14 @@ def execute_query_plan(
     if plan.analysis_type == "summary":
         dash = build_adaptive_dashboard(df, profile)
         rows = [{"metric": k.label, "value": k.value, "detail": k.subtitle} for k in dash.kpis]
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
         return QueryResponse(
             dataset_id=profile.dataset_id,
             filename=profile.filename,
             question=question,
             route=route,  # type: ignore[arg-type]
+            mode=mode,  # type: ignore[arg-type]
+            scope=scope,
             answer=(
                 f"{profile.filename} has {profile.row_count:,} rows, {profile.column_count} columns, "
                 f"and {dash.completeness_pct}% cell completeness ({dash.duplicate_rows} duplicate row(s))."
@@ -97,9 +102,10 @@ def execute_query_plan(
             columns=["metric", "value", "detail"],
             rows=rows,
             analytical_method="Phase 1 Adaptive Dashboard Profiler (Pandas + DuckDB)",
+            provenance={"source_dataset": profile.filename, "scope": f"{scope} ({len(df):,} rows)", "analytical_method": "Adaptive Profiler", "route": route, "mode": mode, "execution_ms": elapsed_ms},
             llm_called=llm_called,
             tokens_used=tokens_used,
-            execution_ms=round((time.perf_counter() - t0) * 1000, 2),
+            execution_ms=elapsed_ms,
         )
 
     if plan.analysis_type == "missing_values":
@@ -114,33 +120,41 @@ def execute_query_plan(
             if missing_issues
             else "No missing values were found in this dataset."
         )
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
         return QueryResponse(
             dataset_id=profile.dataset_id,
             filename=profile.filename,
             question=question,
             route=route,  # type: ignore[arg-type]
+            mode=mode,  # type: ignore[arg-type]
+            scope=scope,
             answer=ans,
             columns=["column", "missing_count", "missing_pct"] if rows else [],
             rows=rows,
             analytical_method="Phase 1 Data Quality Check (Pandas isna)",
+            provenance={"source_dataset": profile.filename, "scope": f"{scope} ({len(df):,} rows)", "analytical_method": "Pandas isna()", "route": route, "mode": mode, "execution_ms": elapsed_ms},
             llm_called=llm_called,
             tokens_used=tokens_used,
-            execution_ms=round((time.perf_counter() - t0) * 1000, 2),
+            execution_ms=elapsed_ms,
         )
 
     if plan.analysis_type == "duplicates":
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
         return QueryResponse(
             dataset_id=profile.dataset_id,
             filename=profile.filename,
             question=question,
             route=route,  # type: ignore[arg-type]
+            mode=mode,  # type: ignore[arg-type]
+            scope=scope,
             answer=f"Found {profile.duplicate_rows} exact duplicate row(s) out of {profile.row_count:,} total rows.",
             columns=["duplicate_rows", "total_rows"],
             rows=[{"duplicate_rows": profile.duplicate_rows, "total_rows": profile.row_count}],
             analytical_method="Phase 1 Duplicate Detection (Pandas duplicated)",
+            provenance={"source_dataset": profile.filename, "scope": f"{scope} ({len(df):,} rows)", "analytical_method": "Pandas duplicated()", "route": route, "mode": mode, "execution_ms": elapsed_ms},
             llm_called=llm_called,
             tokens_used=tokens_used,
-            execution_ms=round((time.perf_counter() - t0) * 1000, 2),
+            execution_ms=elapsed_ms,
         )
 
     if plan.analysis_type == "anomalies":
@@ -152,7 +166,9 @@ def execute_query_plan(
                 "value": a.value,
                 "lower_bound": a.lower_bound,
                 "upper_bound": a.upper_bound,
+                "excess_amount": a.excess_amount,
                 "direction": a.direction,
+                "implication": a.implication,
             }
             for a in anom.anomalies[:25]
         ]
@@ -161,19 +177,23 @@ def execute_query_plan(
             if anom.total_anomalies > 0
             else "No statistical outliers were detected in eligible numeric columns."
         )
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
         return QueryResponse(
             dataset_id=profile.dataset_id,
             filename=profile.filename,
             question=question,
             route=route,  # type: ignore[arg-type]
+            mode=mode,  # type: ignore[arg-type]
+            scope=scope,
             answer=ans,
-            columns=["column", "row_index", "value", "lower_bound", "upper_bound", "direction"] if rows else [],
+            columns=["column", "row_index", "value", "lower_bound", "upper_bound", "excess_amount", "direction", "implication"] if rows else [],
             rows=rows,
             analytical_method="Phase 1 IQR Anomaly Detector (Pandas quantile)",
             assumptions=[anom.note],
+            provenance={"source_dataset": profile.filename, "scope": f"{scope} ({len(df):,} rows)", "analytical_method": "1.5x IQR", "route": route, "mode": mode, "execution_ms": elapsed_ms},
             llm_called=llm_called,
             tokens_used=tokens_used,
-            execution_ms=round((time.perf_counter() - t0) * 1000, 2),
+            execution_ms=elapsed_ms,
         )
 
     # SQL Execution in DuckDB
@@ -221,11 +241,32 @@ def execute_query_plan(
                 sampled_or_truncated=False,
             )
 
+    elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+    cols_used = [c for c in ([plan.metric, plan.date_column] + plan.group_by + [f.column for f in plan.filters]) if c]
+    provenance = {
+        "source_dataset": profile.filename,
+        "scope": f"{scope} ({len(df):,} rows)",
+        "columns_used": list(dict.fromkeys(cols_used)),
+        "filters_applied": [f"{f.column} {f.operator} {f.value}" for f in plan.filters],
+        "aggregation": plan.aggregation or ("monthly sum" if plan.analysis_type == "trend" else "none"),
+        "grouping": plan.group_by or ([f"{plan.date_column} (YYYY-MM)"] if plan.date_column else []),
+        "sorting": (
+            f"{plan.sort.field} {plan.sort.direction}" if plan.sort else "none"
+        ),
+        "analytical_method": "DuckDB Parameterized SQL",
+        "route": route,
+        "mode": mode,
+        "llm_called": llm_called,
+        "execution_ms": elapsed_ms,
+    }
+
     return QueryResponse(
         dataset_id=profile.dataset_id,
         filename=profile.filename,
         question=question,
         route=route,  # type: ignore[arg-type]
+        mode=mode,  # type: ignore[arg-type]
+        scope=scope,
         answer=answer,
         columns=col_names,
         rows=rows,
@@ -235,7 +276,8 @@ def execute_query_plan(
         chart=chart_obj,
         data_quality_warnings=warnings,
         assumptions=assumptions,
+        provenance=provenance,
         llm_called=llm_called,
         tokens_used=tokens_used,
-        execution_ms=round((time.perf_counter() - t0) * 1000, 2),
+        execution_ms=elapsed_ms,
     )

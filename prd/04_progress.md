@@ -14,15 +14,15 @@
 - [x] Confirm frontend charting library (`Recharts`)
 - [x] Share UI design screenshots before building frontend screens (`prd/06_frontend.md`)
 
-## Phase 2: Feature Implementation (Phase 1 & Phase 2 Complete)
+## Phase 2: Feature Implementation (Phases 1–3 Implemented & Tested)
 - [x] **F1:** CSV File Upload & Validation (Backend `TESTED`, Frontend built)
 - [x] **F2:** Dataset Profiling & Schema Preview (Backend `TESTED`, Frontend built)
-- [x] **F3:** Natural Language Querying (AI Analyst) (`Phase 2 Implemented & Tested`)
-- [x] **F4:** Structured Results & Explanations (`Phase 2 SQL + Template Answers Implemented`)
-- [ ] **F5:** Conversation / Query History *(Multi-turn context in Phase 3)*
+- [x] **F3:** Natural Language Querying (AI Analyst) (`Phase 2–3 Tested`)
+- [x] **F4:** Structured Results & Explanations (`Phase 3 Provenance & Grounded Insights Tested`)
+- [x] **F5:** Conversation / Query History (`Phase 3 SQLite Multi-Chat & Context Memory Tested`)
 - [x] **F6:** Data Visualization (Charts) (Backend `TESTED`, Recharts Frontend built)
 - [x] **F7:** Dataset Management (Backend `TESTED`, Frontend built)
-- [x] **S01 / M06:** Data Quality Checks & IQR Anomaly Detection (Backend `TESTED`, Frontend built)
+- [x] **S01 / M06:** Data Quality Checks & IQR Anomaly Detection with Explanations (`TESTED`)
 
 ## Phase 3: Testing & Assignment Polish
 - [x] Add 3 sample CSV datasets to `sample_data/` (`sales_data.csv`, `student_performance.csv`, `healthcare_visits.csv`)

@@ -14,6 +14,7 @@ import {
   getAnomalies,
   getDashboard,
   getDataQuality,
+  getInsights,
   listDatasets,
 } from './services/api';
 import type {
@@ -21,6 +22,7 @@ import type {
   DashboardResponse,
   DataQualityResponse,
   DatasetProfile,
+  InsightsResponse,
 } from './types/api';
 
 export function App() {
@@ -34,6 +36,7 @@ export function App() {
   const [dashboard, setDashboard] = useState<DashboardResponse | null>(null);
   const [quality, setQuality] = useState<DataQualityResponse | null>(null);
   const [anomalies, setAnomalies] = useState<AnomalyResponse | null>(null);
+  const [insights, setInsights] = useState<InsightsResponse | null>(null);
 
   const [loadingInitial, setLoadingInitial] = useState(true);
   const [loadingAnalytics, setLoadingAnalytics] = useState(false);
@@ -85,12 +88,14 @@ export function App() {
       getDashboard(activeDatasetId),
       getDataQuality(activeDatasetId),
       getAnomalies(activeDatasetId),
+      getInsights(activeDatasetId),
     ])
-      .then(([dashRes, qualRes, anomRes]) => {
+      .then(([dashRes, qualRes, anomRes, insRes]) => {
         if (!active) return;
         setDashboard(dashRes);
         setQuality(qualRes);
         setAnomalies(anomRes);
+        setInsights(insRes);
       })
       .catch((err) => {
         if (!active) return;
@@ -189,6 +194,8 @@ export function App() {
             ) : activeTab === 'assistant' ? (
               <AssistantPanel
                 profile={activeProfile}
+                datasets={datasets}
+                onSelectDataset={setActiveDatasetId}
                 initialQuestion={pendingQuestion}
                 onConsumeInitialQuestion={() => setPendingQuestion(null)}
               />
@@ -203,6 +210,7 @@ export function App() {
                 profile={activeProfile}
                 dashboard={dashboard}
                 anomalies={anomalies}
+                insights={insights}
                 onNavigateTab={setActiveTab}
               />
             ) : (

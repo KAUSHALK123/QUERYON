@@ -72,6 +72,20 @@ def detect_iqr_anomalies(df: pd.DataFrame, profile: DatasetProfile) -> AnomalyRe
             direction = "high" if val > upper_bound else "low"
             bound_used = upper_bound if direction == "high" else lower_bound
             comparator = "above upper bound" if direction == "high" else "below lower bound"
+            excess_amount = abs(val - bound_used)
+            excess_pct = (
+                round((excess_amount / abs(bound_used)) * 100, 2)
+                if bound_used != 0
+                else None
+            )
+            implication = (
+                f"This record's {col_name} ({round(val, 2)}) is substantially higher than the "
+                f"middle 50% of values ({round(q1, 2)}–{round(q3, 2)}); verify if it reflects an "
+                "exceptional transaction or a data-entry error."
+                if direction == "high"
+                else f"This record's {col_name} ({round(val, 2)}) falls well below typical values "
+                f"({round(q1, 2)}–{round(q3, 2)}); check whether it indicates an incomplete or unusual case."
+            )
             anomalies.append(
                 AnomalyItem(
                     column=col_name,
@@ -83,10 +97,13 @@ def detect_iqr_anomalies(df: pd.DataFrame, profile: DatasetProfile) -> AnomalyRe
                     lower_bound=round(lower_bound, 4),
                     upper_bound=round(upper_bound, 4),
                     direction=direction,
+                    excess_amount=round(excess_amount, 4),
+                    excess_pct=excess_pct,
                     reason=(
-                        f"{col_name}={round(val, 4)} is {comparator} ({round(bound_used, 4)}). "
+                        f"{col_name}={round(val, 4)} is {round(excess_amount, 4)} {comparator} ({round(bound_used, 4)}). "
                         f"Q1={round(q1, 4)}, Q3={round(q3, 4)}, IQR={round(iqr, 4)}."
                     ),
+                    implication=implication,
                     row_preview=_clean_row_preview(row),
                 )
             )
