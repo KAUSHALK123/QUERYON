@@ -1,0 +1,6 @@
+order_date,region,revenue
+2025-01-15,North,100
+01/20/2025,South,200
+2025/02/01,North,300
+15-Mar-2025,East,400
+not-a-date,West,500

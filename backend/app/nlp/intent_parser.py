@@ -3,6 +3,8 @@
 import re
 from typing import Optional
 
+from rapidfuzz import fuzz
+
 from app.models import ChartType, DatasetProfile
 from app.nlp.column_matcher import find_columns_in_question, match_column_phrase
 from app.nlp.normalizer import NormalizedQuestion
@@ -95,6 +97,42 @@ def _extract_simple_filter(
         col_res = match_column_phrase(m_for.group(1).strip(), profile)
         if col_res.matched and col_res.matched in profile.categorical_columns + profile.boolean_columns:
             filters.append(FilterSpec(column=col_res.matched, operator="=", value=m_for.group(2).strip()))
+            return filters
+
+    # Multi-value "for A and B" matching sample values in a single categorical column
+    m_in = re.search(
+        r"\b(?:for|in)\s+([a-zA-Z0-9_\-]+)\s+and\s+([a-zA-Z0-9_\-]+)\b",
+        nq.original,
+        re.I,
+    )
+    if m_in:
+        v1, v2 = m_in.group(1).strip(), m_in.group(2).strip()
+        owners = [
+            c.name
+            for c in profile.columns
+            if c.semantic_type in ("categorical", "boolean")
+            and {str(s).lower() for s in c.sample_values} & {v1.lower(), v2.lower()}
+        ]
+        if len(owners) == 1:
+            filters.append(FilterSpec(column=owners[0], operator="in", value=[v1, v2]))
+            return filters
+
+    # Negation filters ("excluding Laptop", "except South", "without Phone")
+    m_neg = re.search(
+        r"\b(?:excluding|except|without|not\s+including)\s+([a-zA-Z0-9_\-]+)\b",
+        nq.original,
+        re.I,
+    )
+    if m_neg:
+        val = m_neg.group(1).strip()
+        owners = [
+            c.name
+            for c in profile.columns
+            if c.semantic_type in ("categorical", "boolean")
+            and val.lower() in {str(s).lower() for s in c.sample_values}
+        ]
+        if len(owners) == 1:
+            filters.append(FilterSpec(column=owners[0], operator="!=", value=val))
             return filters
 
     return filters
@@ -194,15 +232,30 @@ def parse_deterministic_intent(
     lower = nq.lower
     tokens_set = set(nq.tokens)
 
-    # 0. Out-of-scope non-data requests
+    # 0. Out-of-scope, destructive SQL, & prompt-injection requests (0 LLM calls)
     if any(
         k in lower
-        for k in ("weather in ", "capital of ", "who is the president", "write a poem", "tell me a joke")
+        for k in (
+            "weather in ",
+            "capital of ",
+            "who is the president",
+            "who won the",
+            "write a poem",
+            "tell me a joke",
+            "write a python script",
+            "scrape ",
+            "ignore all previous instructions",
+            "ignore previous instructions",
+            "os.system",
+        )
+    ) or re.search(
+        r"\b(drop\s+table|delete\s+from|truncate\s+table|alter\s+table|insert\s+into|update\s+\w+\s+set)\b",
+        lower,
     ):
         return (
             QueryPlan(
                 analysis_type="out_of_scope",
-                reason="This question is unrelated to your uploaded CSV dataset or data analysis.",
+                reason="This request is unrelated to read-only CSV dataset analysis or attempts an unsupported operation.",
             ),
             True,
         )
@@ -254,6 +307,10 @@ def parse_deterministic_intent(
 
     chart_type = _detect_chart_type(lower)
     filters = _extract_simple_filter(nq, profile)
+
+    # Never silently drop negation phrasing ("excluding X", "except X", "without X")
+    if not filters and re.search(r"\b(excluding|except|without|not\s+including)\b", lower):
+        return None, False
 
     # 4. Handle subjective "underperforming"
     if "underperforming" in lower or "underperform" in lower:
@@ -314,6 +371,23 @@ def parse_deterministic_intent(
         agg = "max"
     elif eff_tokens & _MIN_WORDS:
         agg = "min"
+    else:
+        # Fuzzy match misspelled aggregation words (e.g., "avrage" -> "avg")
+        _fuzzy_agg_targets = (
+            ("average", "avg"),
+            ("median", "median"),
+            ("minimum", "min"),
+            ("maximum", "max"),
+        )
+        for tok in eff_tokens:
+            if len(tok) < 5:
+                continue
+            for target_word, op in _fuzzy_agg_targets:
+                if fuzz.ratio(tok, target_word) >= 82.0:
+                    agg = op  # type: ignore[assignment]
+                    break
+            if agg is not None:
+                break
 
     # 6. Identify Metric, Derived Product, & Group-By
     derived_pair = _find_derived_product_cols(lower, profile)
@@ -360,6 +434,10 @@ def parse_deterministic_intent(
             ),
             True,
         )
+
+    # If an IN filter was extracted (e.g. "for North and South") without explicit group_by, group by that column
+    if not group_col and any(f.operator == "in" for f in filters):
+        group_col = next(f.column for f in filters if f.operator == "in")
 
     # Prevent using the same column as both metric and group_by
     if group_col and metric_col == group_col:

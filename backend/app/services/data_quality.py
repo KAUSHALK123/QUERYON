@@ -63,11 +63,12 @@ def evaluate_data_quality(df: pd.DataFrame, profile: DatasetProfile) -> DataQual
                 )
             )
 
-        # Check for numeric-looking strings inside categorical columns
+        # Check for numeric-looking strings (including comma-formatted numbers) inside categorical columns
         if col_prof.semantic_type == "categorical":
             series = df[col_prof.name].dropna()
             if not series.empty:
-                coerced = pd.to_numeric(series.astype(str).str.strip(), errors="coerce")
+                cleaned_str = series.astype(str).str.strip().str.replace(",", "", regex=False)
+                coerced = pd.to_numeric(cleaned_str, errors="coerce")
                 numeric_ratio = float(coerced.notna().mean())
                 if 0.3 <= numeric_ratio < 1.0:
                     bad_count = int(coerced.isna().sum())
@@ -79,8 +80,29 @@ def evaluate_data_quality(df: pd.DataFrame, profile: DatasetProfile) -> DataQual
                             count=bad_count,
                             percentage=round((bad_count / len(series)) * 100, 2),
                             description=(
-                                f"Column '{col_prof.name}' mixes numbers and text "
+                                f"Column '{col_prof.name}' mixes numbers/comma-formatted numbers and text "
                                 f"({bad_count} non-numeric value(s) prevented numeric parsing)."
+                            ),
+                        )
+                    )
+
+        # Check for unparseable date strings inside datetime columns
+        if col_prof.semantic_type == "datetime":
+            series = df[col_prof.name].dropna()
+            if not series.empty:
+                parsed = pd.to_datetime(series, errors="coerce", format="mixed")
+                bad_dates = int(parsed.isna().sum())
+                if bad_dates > 0:
+                    issues.append(
+                        DataQualityIssue(
+                            column=col_prof.name,
+                            issue_type="invalid_dates",
+                            severity="warning",
+                            count=bad_dates,
+                            percentage=round((bad_dates / len(series)) * 100, 2),
+                            description=(
+                                f"Column '{col_prof.name}' has {bad_dates} unparseable date value(s), "
+                                "which are excluded from time-trend charts."
                             ),
                         )
                     )

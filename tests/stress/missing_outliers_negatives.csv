@@ -1,0 +1,9 @@
+id,category,amount,units
+1,Alpha,100,1
+2,Alpha,110,2
+3,Alpha,-500,1
+4,Beta,,3
+5,Beta,105,2
+6,Beta,99999,10
+7,Gamma,108,
+8,Gamma,102,2
