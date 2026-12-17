@@ -522,3 +522,53 @@ flowchart LR
 13. **How does switching chart types on an assistant answer work without an LLM?** The answer already holds calculated `{x, y}` series; Recharts simply re-renders the same data as Bar, Line, or Pie. *(Keywords: Client re-visualization)*
 14. **How are pinned dashboard widgets stored?** In a `pinned_items` SQLite table in `data/db/queryon.db`, scoped by `session_id`. *(Keywords: SQLite persistence)*
 15. **What is your LLM-free rate metric?** `(deterministic_count / total_questions) * 100`, tracked in `LLMUsageTracker` alongside separate `llm_calls` and `cache_hits` counters. *(Keywords: Cost telemetry)*
+
+
+---
+
+# PHASE 5 — Production Readiness & Final Architecture
+
+> **Phase 5 Summary:** Finalized security verification, full regression & 30-question evaluation testing, honest PDF requirements audit (`docs/FEATURE_AUDIT.md`), production `README.md`, Docker files, and demo video recording script.
+
+---
+
+## A. Final System Architecture Overview
+
+```mermaid
+flowchart TB
+    Browser["React 19 + TypeScript + Recharts (Ocean Liquid Glass UI)"] -->|REST + X-Session-ID| FastAPI["FastAPI Backend"]
+    FastAPI --> Datasets["/api/datasets/* (Upload, Profile, Preview, Charts, Insights, Quality, Anomalies, Join, Clean, Report, Query)"]
+    FastAPI --> Chats["/api/chats/* (SQLite Multi-Chat Workspaces)"]
+    FastAPI --> Pins["/api/pins/* (SQLite Pinned Dashboard)"]
+    Datasets --> Store["SessionStore (RAM + data/uploads/)"]
+    Datasets --> Cache["QueryCache (Session + Version)"]
+    Datasets --> Router["Hybrid NLP Router (Local / Smart / Deep)"]
+    Router --> DuckDB["DuckDB (:memory:) Parameterized SQL"]
+    Router --> Pandas["Pandas Profiling / IQR / Cleaning"]
+    Chats --> SQLite["SQLite (data/db/queryon.db)"]
+    Pins --> SQLite
+```
+
+---
+
+## B. Production & Security Checklist (How to Defend It in Interviews)
+
+1. **Zero Arbitrary Code Execution:** Never `eval()` or `exec()` LLM output. Only Pydantic-validated `QueryPlan` objects compile into parameterized DuckDB `SELECT` SQL.
+2. **Schema-Only LLM Prompts:** `build_schema_prompt()` sends only column names and semantic types (`revenue (numeric)`), never raw CSV cell rows.
+3. **Session Isolation Everywhere:** Datasets, SQLite chats, SQLite pins, and `QueryCache` keys are all scoped by `X-Session-ID`.
+4. **Honest Limitations:** Browser `localStorage` session IDs are a demo mechanism (not enterprise auth), RAM `SessionStore` resets on server restart, and live LLM verification requires a user-supplied `.env` key.
+
+---
+
+## C. 10 Final Interview Wrap-Up Questions
+
+1. **Walk me through QUERYON end-to-end in 60 seconds.** User uploads CSVs -> Pandas validates & profiles semantic types -> Adaptive dashboard & Recharts explore data -> Ask Queryon routes questions through deterministic NLP + RapidFuzz + DuckDB SQL first (`0` LLM calls), falling back to schema-only tool calling only when needed, with SQLite chat memory and copyable SQL provenance.
+2. **How do you prove QUERYON doesn't hallucinate numbers?** Every numeric result comes from DuckDB SQL or Pandas (`build_adaptive_dashboard`, `detect_iqr_anomalies`, `execute_query_plan`), and the user can inspect the exact executed SQL and parameters.
+3. **What was your biggest engineering trade-off for the 2-day deadline?** Deferring Forecasting, Genuine Semantic Search, SSE Streaming, and Auth as `HOLD` so core reliability, testing, and explainability stayed rock-solid.
+4. **How do you ensure a 30-question benchmark actually means something?** We explicitly distinguish deterministic, clarification, and mocked-LLM behavior across 3 structurally different CSVs rather than claiming an invented universal accuracy percentage.
+5. **If you had 2 more weeks, what would you add first?** Durable dataset storage (Persisting DuckDB/Parquet files alongside SQLite metadata), real user auth, and a live LLM evaluation suite with `.env` keys.
+6. **Why Dockerfiles when `env.ps1` uses D: drive?** `env.ps1` keeps local Windows development strictly on `D:`, while `docker-compose.yml` lets any Linux/Mac reviewer spin up QUERYON cleanly.
+7. **How does QUERYON handle prompt injection inside a CSV?** CSV cell values are never sent in the LLM system prompt and never interpolated into SQL; filter inputs use `?` parameter binding.
+8. **How do you keep UI glassmorphism accessible and readable?** Higher opacity (`0.54`) on tables/KPI panels, `#102D38` high-contrast text, reduced-motion media queries, and `@supports` fallbacks.
+9. **What happens if the LLM provider times out?** `OpenAILLMPlanner` enforces a 15-second timeout and 1 retry, raising `LLMUnavailableError` while keeping all deterministic queries and Phase 1 tools fully operational.
+10. **What are you most proud of in QUERYON?** Clean separation between deterministic calculation and AI language planning—resulting in fast (~25 ms), auditable, cost-optimized answers wrapped in a cohesive Liquid Glass workspace.

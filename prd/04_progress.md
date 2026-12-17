@@ -26,5 +26,7 @@
 
 ## Phase 3: Testing & Assignment Polish
 - [x] Add 3 sample CSV datasets to `sample_data/` (`sales_data.csv`, `student_performance.csv`, `healthcare_visits.csv`)
-- [x] Backend pytest suite passing (`12/12` in `backend/tests/test_phase1.py`)
-- [x] Update `docs/LEARNING.md` and `prd/05_components.md` for interview walkthrough
+- [x] Full backend pytest suite passing (`28/28` across `test_phase1.py`–`test_phase4.py`) + 30-question NLP benchmark (`30/30`)
+- [x] Frontend TypeScript & Vite production build passing + Docker files + `README.md` finalized
+- [x] Complete `docs/INTERVIEW_PREP.md` (Phases 1–5) and `docs/FEATURE_AUDIT.md`
+- [ ] Manual UI screenshots & 10–30s demo video recording (user action)

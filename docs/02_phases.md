@@ -47,8 +47,8 @@
 
 ## Phase 5 — Final Testing, Reliability & Submission
 - **Objective:** Complete assignment audit, full regression + security tests, UI polish check, production README + demo script + Docker support, `INTERVIEW_PREP.md` Phase 5 section, local commit.
-- **Estimated Effort:** 1–2 h | **Dependencies:** Phases 1–4 | **Status:** `NOT STARTED`
-- [ ] 5.1 Complete PDF requirements audit (`docs/FEATURE_AUDIT.md`)
-- [ ] 5.2 Run all backend pytest suites, evaluation benchmark, `tsc && vite build`, live server checks
-- [ ] 5.3–5.4 Finalize `README.md`, `Dockerfile`, `.dockerignore`, demo video script & instructions
-- [ ] 5.5 Security review + `INTERVIEW_PREP.md` Phase 5 + local commit
+- **Estimated Effort:** 1–2 h | **Dependencies:** Phases 1–4 | **Status:** `COMPLETED` (Automated tests & submission artifacts ready; live LLM & manual screen recording pending user keys/recording)
+- [x] (`TESTED`) 5.1 Complete PDF requirements audit (`docs/FEATURE_AUDIT.md`)
+- [x] (`TESTED`) 5.2 Run all backend pytest suites (`28/28`), 30-question benchmark (`30/30`), and `tsc && vite build`
+- [x] (`TESTED`) 5.3–5.4 Finalize `README.md`, `backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml`, `.dockerignore`, and 25s demo recording script
+- [x] (`TESTED`) 5.5 Security review + `INTERVIEW_PREP.md` Phase 5 + local commit

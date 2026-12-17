@@ -1,16 +1,16 @@
 # Project Progress Log
 
 ## Current Phase
-**Phase 4 — Interactive Analytics, Bonus Features & Optimization (`TESTED` — moving to Phase 5)**
+**Phase 5 — Final Testing, Reliability & Submission (`COMPLETED`)**
 
-## Completed Tasks (Phase 4)
-- Added stable backend `_row_id` in `analytics.py` and selected-row scoped querying in `DataExplorer.tsx` + `router.py`.
-- Added native HTML5 drag-and-drop column pills & dropzones + SVG export + cross-filter clicking in `ChartStudio.tsx`.
-- Added interactive cross-filtering, Pearson correlation matrix (`GET /api/datasets/{id}/correlation`), pinned items (`routes/pins.py`), HTML report export (`services/exporter.py`), and Hybrid NLP & Cost Telemetry card in `AnalyticsOverview.tsx`.
-- Added Multi-File DuckDB Join Builder (`services/joiner.py` + `UploadWorkspace.tsx`) and Non-Destructive Data Cleaning Workspace (`services/cleaner.py` + `DataQualityView.tsx`).
-- Added session & dataset-version-scoped `QueryCache` (`nlp/cache.py`), structured JSON logging (`logging_config.py` -> `data/logs/queryon.log`), and a 30-question evaluation suite (`test_phase4.py`).
-- Marked Forecasting, Genuine Semantic Search, Enterprise Authentication, Streaming, and Scheduled Email Automation as `HOLD`.
+## Completed Tasks (Phase 5)
+- Completed full PDF mandatory & bonus requirements audit in `docs/FEATURE_AUDIT.md`.
+- Finalized `README.md` with setup instructions (`env.ps1`), architecture diagram, feature breakdown, verification results, known limitations, and 25-second demo recording script.
+- Added Docker submission files (`backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml`, `.dockerignore`).
+- Appended Phase 5 production readiness & architecture review to `docs/INTERVIEW_PREP.md`.
+- Re-ran full `pytest` regression suite (`test_phase1.py`–`test_phase4.py`) and `tsc && vite build`.
 
-## Tests Executed & Actual Results
-- Pytest (`test_phase1.py` through `test_phase4.py`): **28 passed in 6.55s** (0 failures), including all 30 representative evaluation questions (`29` deterministic + `1` clarification, `0` LLM calls).
-- Frontend production build (`tsc && vite build`): **succeeded in 1.05s** (0 TypeScript or Vite errors).
+## Remaining Manual User Actions
+- (Optional) Copy `.env.example` to `.env` and add `LLM_API_KEY` if live LLM API fallback is needed.
+- Capture final UI screenshots / 10–30s demo video at `http://127.0.0.1:5173/` using the script in `README.md`.
+- Authorize `git push origin main` when ready to publish Phases 3–5 to GitHub.
