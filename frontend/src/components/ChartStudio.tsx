@@ -48,7 +48,7 @@ interface ChartStudioProps {
   onPinned?: (msg: string) => void;
 }
 
-const CHART_COLORS = ['#087EA4', '#28B8C4', '#063B54', '#80DDE2', '#D99A42', '#CC7264'];
+const CHART_COLORS = ['#258B87', '#6574D8', '#52CBD8', '#B3A5ED', '#F27878', '#D2F45C', '#202020'];
 
 const CHART_TYPES: { id: ChartType; label: string; icon: typeof BarChart3 }[] = [
   { id: 'bar', label: 'Bar', icon: BarChart3 },

@@ -61,7 +61,7 @@ interface FloatingAssistantProps {
   onConsumeQueuedQuestion?: () => void;
 }
 
-const CHART_COLORS = ['#087EA4', '#28B8C4', '#063B54', '#80DDE2', '#D99A42', '#CC7264'];
+const CHART_COLORS = ['#258B87', '#6574D8', '#52CBD8', '#B3A5ED', '#F27878', '#D2F45C', '#202020'];
 
 const ROUTE_BADGE: Record<QueryResponse['route'], { label: string; style: string }> = {
   deterministic: {

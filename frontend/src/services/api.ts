@@ -23,6 +23,12 @@ import type {
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000';
 const SESSION_KEY = 'queryon_session_id';
 
+let authTokenProvider: (() => string | null) | null = null;
+
+export function setAuthTokenProvider(provider: (() => string | null) | null): void {
+  authTokenProvider = provider;
+}
+
 export function getSessionId(): string {
   let id = localStorage.getItem(SESSION_KEY);
   if (!id) {
@@ -35,6 +41,10 @@ export function getSessionId(): string {
 async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
   headers.set('X-Session-ID', getSessionId());
+  const token = authTokenProvider ? authTokenProvider() : null;
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
 
   let response: Response;
   try {
@@ -350,5 +360,86 @@ export async function createPin(payload: {
 export async function deletePin(pinId: string): Promise<void> {
   await apiFetch<{ status: string }>(`/api/pins/${encodeURIComponent(pinId)}`, {
     method: 'DELETE',
+  });
+}
+
+// --- Auth, RBAC Grants & Admin ---
+
+export type UserRole = 'admin' | 'analyst' | 'viewer';
+
+export interface AuthUser {
+  user_id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  is_active: boolean;
+  auth_mode: 'jwt' | 'legacy_session';
+}
+
+export interface AdminUserRecord extends AuthUser {
+  created_at: string;
+  last_seen_at: string;
+}
+
+export interface AuditEventRecord {
+  event_id: string;
+  actor_user_id: string | null;
+  action: string;
+  target: string | null;
+  detail: string | null;
+  created_at: string;
+}
+
+export interface AdminOverviewResponse {
+  health: string;
+  registered_users: number;
+  active_users: number;
+  active_datasets: number;
+  analytical_requests: number;
+  llm_requests: number;
+  llm_tokens_used: number;
+  audit_events: AuditEventRecord[];
+}
+
+export async function getAuthMe(): Promise<{ user: AuthUser; supabase_configured: boolean }> {
+  return apiFetch('/api/auth/me');
+}
+
+export async function claimAnonymousSession(): Promise<{ moved_datasets: number; moved_records: number }> {
+  return apiFetch('/api/auth/claim-session', { method: 'POST' });
+}
+
+export async function grantDatasetAccess(
+  datasetId: string,
+  granteeEmail: string
+): Promise<{ dataset_id: string; grantee_user_id: string; permission: string }> {
+  return apiFetch(`/api/datasets/${encodeURIComponent(datasetId)}/grants`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ grantee_email: granteeEmail, permission: 'read' }),
+  });
+}
+
+export async function getAdminOverview(): Promise<AdminOverviewResponse> {
+  return apiFetch('/api/admin/overview');
+}
+
+export async function listAdminUsers(): Promise<{ users: AdminUserRecord[] }> {
+  return apiFetch('/api/admin/users');
+}
+
+export async function updateUserRole(userId: string, role: UserRole): Promise<{ user: AdminUserRecord }> {
+  return apiFetch(`/api/admin/users/${encodeURIComponent(userId)}/role`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role }),
+  });
+}
+
+export async function updateUserStatus(userId: string, is_active: boolean): Promise<{ user: AdminUserRecord }> {
+  return apiFetch(`/api/admin/users/${encodeURIComponent(userId)}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ is_active }),
   });
 }

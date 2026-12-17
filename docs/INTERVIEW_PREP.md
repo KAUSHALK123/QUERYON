@@ -711,3 +711,27 @@ flowchart LR
 6. **API Testing vs Live Browser DOM Testing:** FastAPI `TestClient` tests verify backend math, SQL, and HTTP status codes fast, whereas **DOM testing** tests real buttons, drag-and-drop, and Recharts rendering in a browser. Because Chrome `DevToolsActivePort` was unavailable in this environment, live browser DOM testing is honestly reported as **`BLOCKED`** while `tsc && vite build` (`1.41s`) and all `43/43` backend tests passed.
 7. **Independent Numerical Evaluation & Regression Testing:** Never trust an LLM's or app's own numbers — compute ground truths independently in Pandas (`heldout_50_eval.py`) and turn every discovered bug into a permanent regression test (`test_phase7_remediation.py`).
 8. **Performance Optimization (`PERF-001`):** Checking whether >= 80% of sample strings even contain a digit (`r"\d"`) before calling `pd.to_datetime` cut 50,000-row Retail upload + profiling from `>11,000 ms` to **`2,925.6 ms`**, with cached `/intelligence` responding in **`7.9 ms` cold / `4.8 ms` warm**.
+
+
+---
+
+# Final Productization — UI Architecture, Authentication & Authorization
+
+## 1. How the New Architecture Works (Plain English)
+
+| Feature | Technology / Library | Important Function / File | How it works in simple words |
+|---|---|---|---|
+| **Cinematic Landing Page & Parallax** | React + `motion/react` | `useScroll`, `useTransform`, `useReducedMotion` in `LandingPage.tsx` | Links scroll position to subtle hero title scale & background glow movement without hijacking normal scrolling, disabling motion when `prefers-reduced-motion` is set. |
+| **Client-Side Routing & Guards** | `react-router-dom` | `BrowserRouter`, `ProtectedRoute`, `AdminRoute` in `App.tsx` & `AuthContext.tsx` | Separates public pages (`/`, `/login`, `/register`) from the protected `/app` workspace and `/admin` console. |
+| **Three-Panel Workspace** | React + Tailwind CSS v4 | `WorkspacePage.tsx`, `CentralChatWorkspace.tsx`, `RightContextPanel.tsx` | Implements a Julius-style layout inside a Flux-inspired rounded frame: dark charcoal left sidebar (`#202020`), central scrollable conversation + sticky composer, and collapsible right panel (`Outline`, `Files`, `Evidence`). |
+| **Inline Conversational Charts** | Recharts + DuckDB | `InlineChart` in `CentralChatWorkspace.tsx` + `query_executor.py` | Backend computes chart series in DuckDB/Pandas and returns `chart` JSON; React renders Bar/Line/Pie/Scatter directly inside the chat turn. |
+| **Authentication (Supabase Auth)** | `@supabase/supabase-js` + `PyJWT` | `supabase.ts`, `AuthContext.tsx`, `decode_supabase_jwt()` in `backend/app/auth.py` | Supabase issues a signed JWT on login/signup; frontend sends `Authorization: Bearer <token>`; FastAPI verifies signature, `exp`, `aud`, and `iss` before reading `sub` (user ID). |
+| **Role-Based Access Control (RBAC)** | FastAPI `Depends` + SQLite | `require_writer`, `require_admin`, `get_authorized_dataset` in `backend/app/auth.py` & `chat_store.py` | Enforces `admin`, `analyst`, and `viewer` permissions on the backend. `Viewer` is read-only and can only access datasets explicitly granted in `dataset_grants`. |
+| **Admin Console** | React + FastAPI | `AdminPage.tsx` + `backend/app/routes/auth_admin.py` | Displays aggregate system counts, audit events, and role/status management for verified JWT Admins without exposing API keys, passwords, or private CSV rows. |
+
+## 2. Authentication vs Authorization & JWTs
+
+- **Authentication ("Who are you?"):** Proves your identity using email + password via Supabase Auth, which returns a signed **JWT (JSON Web Token)** containing `sub` (your unique user ID), `email`, `aud`, `iss`, and `exp`.
+- **Authorization ("What are you allowed to do?"):** Happens strictly on the **FastAPI backend** (`backend/app/auth.py`), never in browser `localStorage`. Even if someone edits frontend state, FastAPI checks their SQLite `users.role` and `dataset_grants` before allowing uploads, deletions, cleaning, or `/api/admin/*`.
+- **Dataset Isolation:** Every uploaded dataset is stored under `user.user_id`. A `Viewer` cannot see any dataset unless an owner explicitly shares read access (`POST /api/datasets/{id}/grants`), and even an `Admin` does not automatically bypass private dataset ownership.
+- **Why Actual DOM Testing Is Necessary:** Backend `pytest` proves SQL math, JWT verification, and `401`/`403` RBAC rules, while live browser DOM testing verifies real CSS layout, scroll behavior, React state transitions, and chart rendering.

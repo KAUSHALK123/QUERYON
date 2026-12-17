@@ -3,9 +3,11 @@
 from pathlib import Path
 from typing import Any, Literal, Optional
 
-from fastapi import APIRouter, File, Header, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
+
+from app.auth import AuthenticatedUser, get_authorized_dataset, get_current_user, require_writer
 
 from app.chat_store import chat_store
 from app.config import PROJECT_ROOT
@@ -48,18 +50,12 @@ from app.session_store import new_dataset_id, session_store, utc_now_iso
 router = APIRouter(prefix="/api/datasets", tags=["datasets"])
 
 
-def _require_session(x_session_id: Optional[str]) -> str:
-    if not x_session_id or not x_session_id.strip():
-        raise HTTPException(status_code=400, detail="Missing X-Session-ID header.")
-    return x_session_id.strip()
-
-
 @router.post("/upload", response_model=UploadResponse)
 async def upload_csv_files(
     files: list[UploadFile] = File(...),
-    x_session_id: Optional[str] = Header(default=None),
+    user: AuthenticatedUser = Depends(require_writer),
 ) -> UploadResponse:
-    session_id = _require_session(x_session_id)
+    session_id = user.user_id
     if not files:
         raise HTTPException(status_code=400, detail="No files were provided.")
 
@@ -125,10 +121,10 @@ def list_sample_datasets() -> list[dict[str, str]]:
 @router.post("/samples/{filename}", response_model=DatasetProfile)
 def load_sample_dataset(
     filename: str,
-    x_session_id: Optional[str] = Header(default=None),
+    user: AuthenticatedUser = Depends(require_writer),
 ) -> DatasetProfile:
     """Load an allowlisted bundled sample CSV into the active session."""
-    session_id = _require_session(x_session_id)
+    session_id = user.user_id
     safe_name = Path(filename).name
     sample_path = (PROJECT_ROOT / "sample_data" / safe_name).resolve()
     sample_dir = (PROJECT_ROOT / "sample_data").resolve()
@@ -165,22 +161,24 @@ def load_sample_dataset(
 
 @router.get("", response_model=list[DatasetProfile])
 def list_datasets(
-    x_session_id: Optional[str] = Header(default=None),
+    user: AuthenticatedUser = Depends(get_current_user),
 ) -> list[DatasetProfile]:
-    session_id = _require_session(x_session_id)
-    return session_store.list_datasets(session_id)
+    owned = session_store.list_datasets(user.user_id)
+    owned_ids = {d.dataset_id for d in owned}
+    for gid in chat_store.list_granted_dataset_ids(user.user_id):
+        if gid not in owned_ids:
+            found = session_store.find_dataset_by_id(gid)
+            if found is not None:
+                owned.append(found.profile)
+    return owned
 
 
 @router.get("/{dataset_id}/profile", response_model=DatasetProfile)
 def get_dataset_profile(
     dataset_id: str,
-    x_session_id: Optional[str] = Header(default=None),
+    user: AuthenticatedUser = Depends(get_current_user),
 ) -> DatasetProfile:
-    session_id = _require_session(x_session_id)
-    try:
-        return session_store.get_dataset(session_id, dataset_id).profile
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return get_authorized_dataset(user, dataset_id, write=False).profile
 
 
 @router.get("/{dataset_id}/preview", response_model=PreviewResponse)
@@ -193,11 +191,10 @@ def preview_dataset(
     sort_dir: str = Query(default="asc"),
     filter_col: Optional[str] = Query(default=None),
     filter_val: Optional[str] = Query(default=None),
-    x_session_id: Optional[str] = Header(default=None),
+    user: AuthenticatedUser = Depends(get_current_user),
 ) -> PreviewResponse:
-    session_id = _require_session(x_session_id)
     try:
-        entry = session_store.get_dataset(session_id, dataset_id)
+        entry = get_authorized_dataset(user, dataset_id, write=False)
         return get_data_preview(
             entry.df,
             entry.profile,
@@ -218,54 +215,39 @@ def preview_dataset(
 @router.get("/{dataset_id}/dashboard", response_model=DashboardResponse)
 def get_dashboard(
     dataset_id: str,
-    x_session_id: Optional[str] = Header(default=None),
+    user: AuthenticatedUser = Depends(get_current_user),
 ) -> DashboardResponse:
-    session_id = _require_session(x_session_id)
-    try:
-        entry = session_store.get_dataset(session_id, dataset_id)
-        return build_adaptive_dashboard(entry.df, entry.profile)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    entry = get_authorized_dataset(user, dataset_id, write=False)
+    return build_adaptive_dashboard(entry.df, entry.profile)
 
 
 @router.get("/{dataset_id}/quality", response_model=DataQualityResponse)
 def get_data_quality(
     dataset_id: str,
-    x_session_id: Optional[str] = Header(default=None),
+    user: AuthenticatedUser = Depends(get_current_user),
 ) -> DataQualityResponse:
-    session_id = _require_session(x_session_id)
-    try:
-        entry = session_store.get_dataset(session_id, dataset_id)
-        return evaluate_data_quality(entry.df, entry.profile)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    entry = get_authorized_dataset(user, dataset_id, write=False)
+    return evaluate_data_quality(entry.df, entry.profile)
 
 
 @router.get("/{dataset_id}/anomalies", response_model=AnomalyResponse)
 def get_anomalies(
     dataset_id: str,
-    x_session_id: Optional[str] = Header(default=None),
+    user: AuthenticatedUser = Depends(get_current_user),
 ) -> AnomalyResponse:
-    session_id = _require_session(x_session_id)
-    try:
-        entry = session_store.get_dataset(session_id, dataset_id)
-        return detect_iqr_anomalies(entry.df, entry.profile)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    entry = get_authorized_dataset(user, dataset_id, write=False)
+    return detect_iqr_anomalies(entry.df, entry.profile)
 
 
 @router.post("/{dataset_id}/chart", response_model=ChartResponse)
 def build_chart(
     dataset_id: str,
     request: ChartRequest,
-    x_session_id: Optional[str] = Header(default=None),
+    user: AuthenticatedUser = Depends(get_current_user),
 ) -> ChartResponse:
-    session_id = _require_session(x_session_id)
     try:
-        entry = session_store.get_dataset(session_id, dataset_id)
+        entry = get_authorized_dataset(user, dataset_id, write=False)
         return generate_chart_data(entry.df, entry.profile, request)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ChartValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -273,17 +255,14 @@ def build_chart(
 @router.delete("/{dataset_id}")
 def delete_dataset(
     dataset_id: str,
-    x_session_id: Optional[str] = Header(default=None),
+    user: AuthenticatedUser = Depends(require_writer),
 ) -> dict[str, str]:
-    session_id = _require_session(x_session_id)
-    try:
-        session_store.delete_dataset(session_id, dataset_id)
-        query_cache.invalidate_dataset(session_id, dataset_id)
-        intelligence_cache.invalidate(session_id, dataset_id)
-        log_event("dataset_deleted", dataset_id=dataset_id)
-        return {"status": "deleted", "dataset_id": dataset_id}
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    entry = get_authorized_dataset(user, dataset_id, write=True)
+    session_store.delete_dataset(entry.session_id, dataset_id)
+    query_cache.invalidate_dataset(entry.session_id, dataset_id)
+    intelligence_cache.invalidate(entry.session_id, dataset_id)
+    log_event("dataset_deleted", dataset_id=dataset_id)
+    return {"status": "deleted", "dataset_id": dataset_id}
 
 
 class JoinDatasetsRequest(BaseModel):
@@ -297,43 +276,35 @@ class JoinDatasetsRequest(BaseModel):
 @router.get("/{dataset_id}/correlation")
 def get_correlation(
     dataset_id: str,
-    x_session_id: Optional[str] = Header(default=None),
+    user: AuthenticatedUser = Depends(get_current_user),
 ) -> dict[str, Any]:
-    session_id = _require_session(x_session_id)
-    try:
-        entry = session_store.get_dataset(session_id, dataset_id)
-        return compute_correlation_matrix(entry.df, entry.profile)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    entry = get_authorized_dataset(user, dataset_id, write=False)
+    return compute_correlation_matrix(entry.df, entry.profile)
 
 
 @router.get("/{dataset_id}/report", response_class=HTMLResponse)
 def download_html_report(
     dataset_id: str,
-    x_session_id: Optional[str] = Header(default=None),
+    user: AuthenticatedUser = Depends(get_current_user),
 ) -> HTMLResponse:
-    session_id = _require_session(x_session_id)
-    try:
-        entry = session_store.get_dataset(session_id, dataset_id)
-        html = generate_html_report(entry.df, entry.profile)
-        safe_stem = Path(entry.filename).stem
-        return HTMLResponse(
-            content=html,
-            headers={"Content-Disposition": f'attachment; filename="{safe_stem}_report.html"'},
-        )
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    entry = get_authorized_dataset(user, dataset_id, write=False)
+    html = generate_html_report(entry.df, entry.profile)
+    safe_stem = Path(entry.filename).stem
+    return HTMLResponse(
+        content=html,
+        headers={"Content-Disposition": f'attachment; filename="{safe_stem}_report.html"'},
+    )
 
 
 @router.post("/join")
 def join_session_datasets(
     request: JoinDatasetsRequest,
-    x_session_id: Optional[str] = Header(default=None),
+    user: AuthenticatedUser = Depends(require_writer),
 ) -> dict[str, Any]:
-    session_id = _require_session(x_session_id)
+    session_id = user.user_id
     try:
-        left_entry = session_store.get_dataset(session_id, request.left_dataset_id)
-        right_entry = session_store.get_dataset(session_id, request.right_dataset_id)
+        left_entry = get_authorized_dataset(user, request.left_dataset_id, write=False)
+        right_entry = get_authorized_dataset(user, request.right_dataset_id, write=False)
         joined_df, warnings, stats = join_dataframes(
             left_entry.df,
             left_entry.profile,
@@ -372,11 +343,11 @@ def join_session_datasets(
 def clean_dataset_workspace(
     dataset_id: str,
     request: CleaningRequest,
-    x_session_id: Optional[str] = Header(default=None),
+    user: AuthenticatedUser = Depends(require_writer),
 ) -> dict[str, Any]:
-    session_id = _require_session(x_session_id)
+    session_id = user.user_id
     try:
-        entry = session_store.get_dataset(session_id, dataset_id)
+        entry = get_authorized_dataset(user, dataset_id, write=True)
         cleaned_df, summary = apply_cleaning_operations(entry.df, request)
         if request.preview_only:
             return {"preview_only": True, "summary": summary, "dataset": None}
@@ -411,102 +382,78 @@ def clean_dataset_workspace(
 @router.get("/{dataset_id}/intelligence", response_model=DatasetIntelligenceProfile)
 def get_dataset_intelligence(
     dataset_id: str,
-    x_session_id: Optional[str] = Header(default=None),
+    user: AuthenticatedUser = Depends(get_current_user),
 ) -> DatasetIntelligenceProfile:
-    session_id = _require_session(x_session_id)
-    try:
-        entry = session_store.get_dataset(session_id, dataset_id)
-        return build_dataset_intelligence(
-            entry.df, entry.profile, session_id=session_id, version=entry.version
-        )
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    entry = get_authorized_dataset(user, dataset_id, write=False)
+    return build_dataset_intelligence(
+        entry.df, entry.profile, session_id=entry.session_id, version=entry.version
+    )
 
 
 @router.get("/{dataset_id}/conversation")
 def get_dataset_conversation(
     dataset_id: str,
-    x_session_id: Optional[str] = Header(default=None),
+    user: AuthenticatedUser = Depends(get_current_user),
 ) -> dict[str, Any]:
-    session_id = _require_session(x_session_id)
-    try:
-        entry = session_store.get_dataset(session_id, dataset_id)
-        chat = chat_store.get_or_create_dataset_chat(
-            session_id, entry.dataset_id, entry.filename
-        )
-        return {**chat, "dataset_available": True}
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    entry = get_authorized_dataset(user, dataset_id, write=False)
+    chat = chat_store.get_or_create_dataset_chat(
+        user.user_id, entry.dataset_id, entry.filename
+    )
+    return {**chat, "dataset_available": True}
 
 
 @router.delete("/{dataset_id}/conversation")
 def clear_dataset_conversation(
     dataset_id: str,
-    x_session_id: Optional[str] = Header(default=None),
+    user: AuthenticatedUser = Depends(require_writer),
 ) -> dict[str, Any]:
-    session_id = _require_session(x_session_id)
-    try:
-        entry = session_store.get_dataset(session_id, dataset_id)
-        cleared = chat_store.clear_dataset_conversation(session_id, entry.dataset_id)
-        return {**cleared, "dataset_available": True}
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    entry = get_authorized_dataset(user, dataset_id, write=False)
+    cleared = chat_store.clear_dataset_conversation(user.user_id, entry.dataset_id)
+    return {**cleared, "dataset_available": True}
 
 
 @router.get("/{dataset_id}/suggestions", response_model=list[str])
 def get_dataset_suggestions(
     dataset_id: str,
-    x_session_id: Optional[str] = Header(default=None),
+    user: AuthenticatedUser = Depends(get_current_user),
 ) -> list[str]:
-    session_id = _require_session(x_session_id)
-    try:
-        entry = session_store.get_dataset(session_id, dataset_id)
-        intel = build_dataset_intelligence(
-            entry.df, entry.profile, session_id=session_id, version=entry.version
-        )
-        return intel.suggested_questions or generate_starter_questions(entry.profile)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    entry = get_authorized_dataset(user, dataset_id, write=False)
+    intel = build_dataset_intelligence(
+        entry.df, entry.profile, session_id=entry.session_id, version=entry.version
+    )
+    return intel.suggested_questions or generate_starter_questions(entry.profile)
 
 
 @router.get("/{dataset_id}/insights", response_model=InsightsResponse)
 def get_insights(
     dataset_id: str,
-    x_session_id: Optional[str] = Header(default=None),
+    user: AuthenticatedUser = Depends(get_current_user),
 ) -> InsightsResponse:
-    session_id = _require_session(x_session_id)
-    try:
-        entry = session_store.get_dataset(session_id, dataset_id)
-        return generate_dataset_insights(entry.df, entry.profile)
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    entry = get_authorized_dataset(user, dataset_id, write=False)
+    return generate_dataset_insights(entry.df, entry.profile)
 
 
 @router.post("/{dataset_id}/query", response_model=QueryResponse)
 def query_dataset_nl(
     dataset_id: str,
     request: QueryRequest,
-    x_session_id: Optional[str] = Header(default=None),
+    user: AuthenticatedUser = Depends(get_current_user),
 ) -> QueryResponse:
-    session_id = _require_session(x_session_id)
-    try:
-        entry = session_store.get_dataset(session_id, dataset_id)
-        return answer_question(
-            entry.df,
-            entry.profile,
-            request.question,
-            mode=request.mode,
-            session_id=session_id,
-            chat_id=request.chat_id,
-            scope=request.scope,
-            selected_row_indices=request.selected_row_indices,
-            selected_columns=request.selected_columns,
-            active_filters=request.active_filters,
-            chart_context=request.chart_context,
-            dataset_version=entry.version,
-        )
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    entry = get_authorized_dataset(user, dataset_id, write=False)
+    return answer_question(
+        entry.df,
+        entry.profile,
+        request.question,
+        mode=request.mode,
+        session_id=user.user_id,
+        chat_id=request.chat_id,
+        scope=request.scope,
+        selected_row_indices=request.selected_row_indices,
+        selected_columns=request.selected_columns,
+        active_filters=request.active_filters,
+        chart_context=request.chart_context,
+        dataset_version=entry.version,
+    )
 
 
 @router.get("/nlp/usage", response_model=LLMUsageSummary)

@@ -3,6 +3,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.routes.auth_admin import router as auth_admin_router
 from app.routes.chats import router as chats_router
 from app.routes.datasets import router as datasets_router
 from app.routes.pins import router as pins_router
@@ -21,6 +22,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth_admin_router)
 app.include_router(datasets_router)
 app.include_router(chats_router)
 app.include_router(pins_router)

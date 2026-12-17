@@ -32,3 +32,9 @@
 - [x] Frontend TypeScript & Vite production build passing (`1.41s`) + Docker files + `README.md` finalized
 - [x] Complete `docs/INTERVIEW_PREP.md` (Phases 1–7) and `docs/FEATURE_AUDIT.md`
 - [ ] Live Browser DOM verification & manual UI screenshots (`BLOCKED` — Chrome `DevToolsActivePort` not found in default profile)
+
+## Final Productization Milestone (Landing Page, Supabase Auth, RBAC & 3-Panel Workspace)
+- [x] **Cinematic Parallax Landing Page (`/`):** Full-screen rounded hero (`QUERYON` display wordmark, deep navy/charcoal/crimson/teal atmosphere), 6 scroll-storytelling scenes with `motion/react` (`useScroll`/`useTransform` + `prefers-reduced-motion`).
+- [x] **Supabase Auth & Backend RBAC:** `@supabase/supabase-js` + `PyJWT` JWT verification (`auth.py`), `Admin` / `Analyst` / `Viewer` roles, explicit `dataset_grants`, `claim-session` migration, and `test_phase8_auth_rbac.py` (`45/45` total pytest passing).
+- [x] **Julius-Style 3-Panel Workspace (`/app`) & Admin Console (`/admin`):** Dark charcoal `#202020` sidebar, central `CentralChatWorkspace` with inline Recharts & sticky composer, collapsible `RightContextPanel` (`Outline` | `Files` | `Evidence`), Flux color tokens, and protected `AdminPage`.
+- [ ] **Supabase Live Credentials & Browser DOM Screenshots (`BLOCKED` / Pending User Config):** Add `VITE_SUPABASE_URL` & `VITE_SUPABASE_ANON_KEY` to `frontend/.env` and `SUPABASE_URL` & `SUPABASE_JWT_SECRET` to `.env`; enable Chrome remote debugging (`chrome://inspect/#remote-debugging`) for automated DOM screenshots.
