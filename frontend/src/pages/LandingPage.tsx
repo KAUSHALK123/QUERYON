@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
 import { ArrowDown, ArrowRight, BarChart3, Cpu, MessageSquare, ShieldCheck } from 'lucide-react';
+import { MatrixHeroCanvas } from '../components/MatrixHeroCanvas';
 import { QueryonLogo } from '../components/QueryonLogo';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -24,8 +25,11 @@ export function LandingPage() {
   return (
     <div className="min-h-screen bg-[#06090F] text-[#F2F4F4] selection:bg-[#D2F45C] selection:text-[#202020]">
       {/* SECTION 1 — FULL-SCREEN CINEMATIC HERO */}
-      <section ref={heroRef} className="p-2.5 sm:p-4">
-        <div className="relative min-h-[calc(100vh-24px)] rounded-[28px] sm:rounded-[34px] overflow-hidden border border-white/10 bg-[#080D16] flex flex-col justify-between shadow-[0_30px_90px_rgba(0,0,0,0.65)]">
+      <section className="p-2.5 sm:p-4">
+        <div
+          ref={heroRef}
+          className="relative min-h-[calc(100vh-24px)] rounded-[28px] sm:rounded-[34px] overflow-hidden border border-white/10 bg-[#080D16] flex flex-col justify-between shadow-[0_30px_90px_rgba(0,0,0,0.65)]"
+        >
           {/* Atmospheric deep navy/charcoal + crimson + subtle teal glow */}
           <motion.div
             style={{ y: glowY }}
@@ -42,15 +46,10 @@ export function LandingPage() {
                   'linear-gradient(180deg, #080D16 0%, #0B0E14 60%, #06090F 100%)',
               }}
             />
-            <svg className="absolute inset-0 w-full h-full opacity-[0.05]" xmlns="http://www.w3.org/2000/svg">
-              <defs>
-                <pattern id="hero-grid-v2" width="48" height="48" patternUnits="userSpaceOnUse">
-                  <path d="M 48 0 L 0 0 0 48" fill="none" stroke="white" strokeWidth="0.7" />
-                </pattern>
-              </defs>
-              <rect width="100%" height="100%" fill="url(#hero-grid-v2)" />
-            </svg>
           </motion.div>
+
+          {/* Interactive 10px Micro-Tile 3D Matrix Canvas */}
+          <MatrixHeroCanvas containerRef={heroRef} />
 
           {/* Minimal Top Navigation */}
           <header className="relative z-10 flex items-center justify-between px-6 sm:px-10 pt-6">

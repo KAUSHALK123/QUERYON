@@ -314,10 +314,10 @@ export function WorkspacePage() {
 
   return (
     <div className="h-screen w-screen overflow-hidden bg-[var(--app-bg)] p-1.5 sm:p-2.5 flex">
-      <div className="flex-1 flex min-w-0 min-h-0 rounded-[24px] sm:rounded-[28px] overflow-hidden border border-[var(--border-subtle)] bg-[var(--workspace-bg)] shadow-[var(--glass-shadow)]">
+      <div className="flex-1 flex min-w-0 min-h-0 rounded-[24px] sm:rounded-[28px] overflow-hidden border border-[var(--border-subtle)] bg-[var(--sidebar-bg)] shadow-[var(--glass-shadow)]">
         {/* LEFT SIDEBAR: Branding, New analysis, Expandable Conversation Tree, Resources & Account */}
         {leftOpen && (
-          <aside className="w-[245px] lg:w-[260px] shrink-0 bg-[var(--sidebar-bg)] text-[var(--sidebar-text)] flex flex-col h-full border-r border-white/10">
+          <aside className="w-[245px] lg:w-[260px] shrink-0 bg-[var(--sidebar-bg)] text-[var(--sidebar-text)] flex flex-col h-full">
             <div className="px-4 py-3.5 flex items-center justify-between border-b border-white/10">
               <Link to="/" className="flex items-center gap-2">
                 <QueryonLogo className="w-7 h-7" />
@@ -623,7 +623,12 @@ export function WorkspacePage() {
           </aside>
         )}
 
-        {/* CENTRAL WORKSPACE */}
+        {/* CENTRAL WORKSPACE + OPTIONAL RIGHT PANEL INSIDE ROUNDED INNER CONTAINER */}
+        <div
+          className={`flex-1 min-w-0 flex overflow-hidden bg-[var(--workspace-bg)] rounded-[24px] sm:rounded-[26px] ${
+            leftOpen ? 'my-1.5 mr-1.5 sm:my-2 sm:mr-2' : 'm-1.5 sm:m-2'
+          }`}
+        >
         <div className="flex-1 min-w-0 flex flex-col h-full">
           {/* Compact Top Bar with Primary Analytical Views (No Duplicate Left-Sidebar Tabs) */}
           <header className="h-13 shrink-0 border-b border-[var(--border-subtle)] bg-[var(--card-bg)] px-4 flex items-center justify-between gap-3">
@@ -858,6 +863,7 @@ export function WorkspacePage() {
             onCollapse={() => setRightOpen(false)}
           />
         )}
+        </div>
       </div>
 
       {toast && (
