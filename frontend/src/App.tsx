@@ -190,34 +190,33 @@ export function App() {
   }
 
   return (
-    <div className="queryon-canvas p-3 md:p-5">
-      <div className="mx-auto max-w-[1560px] glass-shell rounded-3xl overflow-hidden">
-        <FloatingNavigation
+    <div className="min-h-screen w-full flex flex-col bg-[#F5F9FB] dark:bg-[#041D2A] text-[var(--text-primary)]">
+      <FloatingNavigation
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        datasets={datasets}
+        activeDatasetId={activeDatasetId}
+        onSelectDataset={setActiveDatasetId}
+        onDeleteDataset={(id) => void handleDeleteDataset(id)}
+        onExportReport={() => {
+          if (activeProfile) {
+            void downloadHtmlReport(activeProfile.dataset_id, activeProfile.filename);
+          }
+        }}
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+      />
+
+      <div className="flex-1 flex flex-col lg:flex-row w-full min-w-0">
+        {/* Left Slim Workspace Rail (flush full-height) */}
+        <WorkspaceSidebarRail
           activeTab={activeTab}
           onSelectTab={setActiveTab}
-          datasets={datasets}
-          activeDatasetId={activeDatasetId}
-          onSelectDataset={setActiveDatasetId}
-          onDeleteDataset={(id) => void handleDeleteDataset(id)}
-          onExportReport={() => {
-            if (activeProfile) {
-              void downloadHtmlReport(activeProfile.dataset_id, activeProfile.filename);
-            }
-          }}
-          theme={theme}
-          onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+          hasDataset={Boolean(activeProfile)}
         />
 
-        <div className="p-3 md:p-4 flex flex-col lg:flex-row items-stretch gap-3.5">
-          {/* Left Slim Workspace Icon Rail (Julius-inspired) */}
-          <WorkspaceSidebarRail
-            activeTab={activeTab}
-            onSelectTab={setActiveTab}
-            hasDataset={Boolean(activeProfile)}
-          />
-
-          {/* Center Spacious Main Canvas ("White Space" hosting Chart Studio & active views) */}
-          <main className="flex-1 min-w-0 canvas-workspace rounded-2xl p-4 md:p-5">
+        {/* Full-Height Spacious Center Canvas (Chart Studio & active views) */}
+        <main className="flex-1 min-w-0 bg-white dark:bg-[#041E2B] p-4 md:p-6">
             {loadingInitial ? (
               <LoadingState message="Connecting to QUERYON workspace..." />
             ) : activeTab === 'upload' ? (
@@ -296,7 +295,7 @@ export function App() {
             )}
           </main>
 
-          {/* Dedicated Right AI Rail / Adjacent AI Sidebar (Non-sticky, scrolls normally) */}
+          {/* Dedicated Right AI Rail / Adjacent AI Sidebar (flush full-height, non-sticky) */}
           <FloatingAssistant
             profile={activeProfile}
             open={assistantOpen}
@@ -313,7 +312,6 @@ export function App() {
             queuedQuestion={queuedQuestion}
             onConsumeQueuedQuestion={() => setQueuedQuestion(null)}
           />
-        </div>
       </div>
 
       {toast && (

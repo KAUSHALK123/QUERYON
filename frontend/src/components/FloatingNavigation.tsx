@@ -31,7 +31,7 @@ export function FloatingNavigation({
   const hasDataset = Boolean(activeDataset);
 
   return (
-    <header className="glass-nav flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 md:px-6">
+    <header className="w-full flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 md:px-6 border-b border-slate-200 dark:border-cyan-900/50 bg-[#EFF7FA] dark:bg-[#052739]">
       {/* Brand + Active Dataset Switcher */}
       <div className="flex flex-wrap items-center gap-3 min-w-0">
         <button
@@ -109,9 +109,9 @@ export function FloatingNavigation({
         <button
           type="button"
           onClick={onToggleTheme}
-          title={theme === 'light' ? 'Switch to Dark Ocean Glass' : 'Switch to Light Frosted Glass'}
+          title={theme === 'light' ? 'Switch to Dark Ocean Glass' : 'Switch to Light Appearance'}
           aria-label="Toggle light or dark appearance"
-          className="p-2 rounded-xl glass-panel text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+          className="p-2 rounded-xl border border-slate-200 dark:border-cyan-800/60 bg-white dark:bg-[#07374e] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
         >
           {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
         </button>

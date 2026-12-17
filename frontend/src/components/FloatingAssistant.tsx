@@ -239,12 +239,12 @@ export function FloatingAssistant({
     setTimeout(() => setCopiedIdx(null), 1800);
   }
 
-  // Collapsed State: Slim Right-Edge Rail with non-sticky Q launcher anchored at the top-right
+  // Collapsed State: Slim Right-Edge Rail with non-sticky Q launcher anchored cleanly at top-right
   if (!open) {
     return (
       <aside
         aria-label="Queryon AI Sidebar Toggle"
-        className="w-full lg:w-14 shrink-0 rounded-2xl glass-sidebar p-2 flex flex-row lg:flex-col items-center justify-between lg:justify-start gap-2 self-start"
+        className="w-full lg:w-14 shrink-0 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-cyan-900/50 bg-[#F3F8FA] dark:bg-[#052434] p-2 flex flex-row lg:flex-col items-center justify-between lg:justify-start gap-2"
       >
         <button
           type="button"
@@ -252,7 +252,7 @@ export function FloatingAssistant({
           aria-label="Open Queryon AI Sidebar"
           aria-expanded={false}
           title="Open Queryon AI Sidebar"
-          className="relative flex items-center justify-center h-10 w-10 rounded-xl bg-white/85 dark:bg-[#07374e] border border-[var(--glass-border)] shadow-sm hover:scale-105 active:scale-95 transition-transform cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ocean-blue)]"
+          className="relative flex items-center justify-center h-10 w-10 rounded-xl bg-white dark:bg-[#07374e] border border-slate-200 dark:border-cyan-800/60 shadow-sm hover:scale-105 active:scale-95 transition-transform cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ocean-blue)]"
         >
           <QueryonLogo className="w-7 h-7" />
           <span
@@ -268,12 +268,12 @@ export function FloatingAssistant({
     );
   }
 
-  // Expanded State: Dedicated Adjacent Right AI Sidebar (never floating/sticky over workspace)
+  // Expanded State: Dedicated Adjacent Right AI Sidebar (flush full-height, never floating/sticky)
   return (
     <aside
       aria-label="Queryon Dedicated AI Sidebar"
-      className={`w-full shrink-0 rounded-2xl glass-sidebar border border-[var(--glass-border)] flex flex-col overflow-hidden transition-all duration-200 h-[660px] ${
-        expandedWidth ? 'lg:w-[520px] xl:w-[580px]' : 'lg:w-[375px] xl:w-[410px]'
+      className={`w-full shrink-0 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-cyan-900/50 bg-[#F7FBFC] dark:bg-[#052536] flex flex-col overflow-hidden transition-all duration-200 h-[640px] lg:h-auto lg:min-h-[calc(100vh-57px)] ${
+        expandedWidth ? 'lg:w-[500px] xl:w-[560px]' : 'lg:w-[375px] xl:w-[410px]'
       }`}
     >
       {/* Sidebar Header */}
