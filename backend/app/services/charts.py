@@ -60,7 +60,7 @@ def generate_chart_data(
         if clean.empty:
             raise ChartValidationError("No non-null pairs available for scatter plot.")
 
-        cap = min(req.limit, MAX_SCATTER_POINTS)
+        cap = MAX_SCATTER_POINTS if req.limit == 25 else min(req.limit, MAX_SCATTER_POINTS)
         truncated = len(clean) > cap
         if truncated:
             clean = clean.sample(n=cap, random_state=42)

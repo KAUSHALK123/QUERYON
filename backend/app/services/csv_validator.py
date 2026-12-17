@@ -3,6 +3,7 @@
 import csv
 import io
 from pathlib import Path
+import re
 
 import pandas as pd
 
@@ -73,9 +74,29 @@ def validate_and_parse_csv(filename: str, raw_bytes: bytes) -> pd.DataFrame:
             f"CSV contains duplicate column header(s): {', '.join(dupes)}."
         )
 
+    # Preserve leading-zero identifier columns (e.g. '00123', ZIP codes) as strings
+    lead_zero_cols: dict[str, type] = {}
+    try:
+        sample_reader = csv.reader(io.StringIO(text))
+        next(sample_reader, None)  # header already validated
+        col_hits: list[bool] = [False] * len(cleaned_headers)
+        for idx, row in enumerate(sample_reader):
+            if idx >= 200:
+                break
+            for c_idx, val in enumerate(row[: len(cleaned_headers)]):
+                s = val.strip()
+                if re.match(r"^0\d+$", s):
+                    col_hits[c_idx] = True
+        for c_idx, hit in enumerate(col_hits):
+            if hit:
+                lead_zero_cols[cleaned_headers[c_idx]] = str
+    except Exception:
+        lead_zero_cols = {}
+
     try:
         df = pd.read_csv(
             io.StringIO(text),
+            dtype=lead_zero_cols or None,
             keep_default_na=True,
             na_values=["", "NA", "N/A", "null", "NULL", "None"],
         )

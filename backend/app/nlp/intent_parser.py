@@ -1,7 +1,7 @@
 """Deterministic rule-based intent parser (0 LLM calls) with broad analytical intents."""
 
 import re
-from typing import Optional
+from typing import Any, Optional
 
 from rapidfuzz import fuzz
 
@@ -11,10 +11,11 @@ from app.nlp.normalizer import NormalizedQuestion
 from app.nlp.query_plan import AggregationOp, FilterSpec, QueryPlan, SortSpec
 from app.services.analytics import rank_numeric_metrics
 
-_COUNT_PATTERNS = ("how many", "number of", "count of", "total rows", "total records", "row count")
+_COUNT_PATTERNS = ("how many", "number of", "count of", "total rows", "total records", "row count", "count rows")
 _DISTINCT_PATTERNS = ("unique ", "distinct ")
 _AVG_WORDS = {"average", "avg", "mean"}
-_SUM_WORDS = {"total", "sum", "combined"}
+_SUM_WORDS = {"total", "sum", "combined", "altogether", "overall"}
+_SUM_PHRASES = ("add up",)
 _MEDIAN_WORDS = {"median"}
 _MAX_WORDS = {"highest", "maximum", "max", "largest", "biggest", "most", "top", "best"}
 _MIN_WORDS = {"lowest", "minimum", "min", "smallest", "least", "bottom", "worst", "underperforming"}
@@ -31,6 +32,7 @@ _DATASET_DESC_PATTERNS = (
     "explain this data",
     "what can i learn from this data",
     "what does each record mean",
+    "what does each row represent",
     "what does a row represent",
     "describe this dataset",
     "describe the dataset",
@@ -43,8 +45,11 @@ _DATASET_DESC_PATTERNS = (
 _IMPORTANT_PATTERNS = (
     "which metrics are important",
     "important metrics",
+    "important columns",
+    "most important columns",
     "what important patterns",
     "important business patterns",
+    "most important patterns",
     "key patterns",
     "what patterns exist",
     "what should i look at",
@@ -72,70 +77,146 @@ def _detect_chart_type(lower: str) -> Optional[ChartType]:
     return None
 
 
-def _extract_simple_filter(
-    nq: NormalizedQuestion, profile: DatasetProfile
-) -> list[FilterSpec]:
+def _coerce_filter_val(col_name: str, raw_val: str, profile: DatasetProfile) -> str | int | float:
+    c_prof = next((c for c in profile.columns if c.name == col_name), None)
+    if c_prof and c_prof.semantic_type == "numeric":
+        try:
+            f = float(raw_val)
+            return int(f) if f.is_integer() else f
+        except ValueError:
+            pass
+    return raw_val
+
+
+def _find_value_owner_columns(val: str, profile: DatasetProfile, df: Any = None) -> list[str]:
+    """Find categorical/boolean columns containing `val` (checking sample_values first, then df)."""
+    val_low = val.strip().lower()
+    if not val_low:
+        return []
+    owners = [
+        c.name
+        for c in profile.columns
+        if c.semantic_type in ("categorical", "boolean")
+        and val_low in {str(s).strip().lower() for s in c.sample_values}
+    ]
+    if owners or df is None:
+        return owners
+    for c in profile.columns:
+        if c.semantic_type in ("categorical", "boolean") and c.name in df.columns and c.unique_count <= 2000:
+            series = df[c.name].dropna()
+            if not series.empty and bool(series.astype(str).str.strip().str.lower().eq(val_low).any()):
+                owners.append(c.name)
+    return owners
+
+
+def _extract_filters_and_residual(
+    nq: NormalizedQuestion, profile: DatasetProfile, df: Any = None
+) -> tuple[list[FilterSpec], str, bool]:
+    """
+    Extract validated filter clauses and return (filters, residual_cleaned_text, has_unparsed_filter).
+    Stripping matched filter clauses prevents WHERE column names from polluting metric selection.
+    """
     filters: list[FilterSpec] = []
+    residual = nq.original
 
-    m_eq = re.search(
-        r"\bwhere\s+([a-zA-Z0-9_ ]+?)\s*=\s*['\"]?([a-zA-Z0-9_\- ]+)['\"]?$",
-        nq.original,
+    # 1. Explicit WHERE / FOR / IN / HAVE / WITH clauses with =, !=, >, >=, <, <= (and optional chained AND condition)
+    cond_pat = re.compile(
+        r"\b(?:where|for|in|have|with)\s+([a-zA-Z0-9_ ]+?)\s*(=|!=|>=|<=|>|<)\s*['\"]?([a-zA-Z0-9_.\-]+)['\"]?"
+        r"(?:\s+and\s+([a-zA-Z0-9_ ]+?)\s*(=|!=|>=|<=|>|<)\s*['\"]?([a-zA-Z0-9_.\-]+)['\"]?)?",
         re.I,
     )
-    if m_eq:
-        col_res = match_column_phrase(m_eq.group(1).strip(), profile)
-        if col_res.matched:
-            filters.append(FilterSpec(column=col_res.matched, operator="=", value=m_eq.group(2).strip()))
-            return filters
+    m_cond = cond_pat.search(residual)
+    if m_cond:
+        c1_res = match_column_phrase(m_cond.group(1).strip(), profile)
+        if c1_res.matched:
+            val1 = _coerce_filter_val(c1_res.matched, m_cond.group(3).strip(), profile)
+            filters.append(FilterSpec(column=c1_res.matched, operator=m_cond.group(2), value=val1))  # type: ignore[arg-type]
+            if m_cond.group(4) and m_cond.group(5) and m_cond.group(6):
+                c2_res = match_column_phrase(m_cond.group(4).strip(), profile)
+                if c2_res.matched:
+                    val2 = _coerce_filter_val(c2_res.matched, m_cond.group(6).strip(), profile)
+                    filters.append(FilterSpec(column=c2_res.matched, operator=m_cond.group(5), value=val2))  # type: ignore[arg-type]
+                    residual = (residual[: m_cond.start()] + " " + residual[m_cond.end() :]).strip()
+            else:
+                residual = (residual[: m_cond.start()] + " " + residual[m_cond.end() :]).strip()
 
-    m_for = re.search(
-        r"\b(?:for|in)\s+([a-zA-Z_][a-zA-Z0-9_]*)\s+([a-zA-Z0-9_\-]+)\b",
-        nq.original,
-        re.I,
-    )
-    if m_for:
-        col_res = match_column_phrase(m_for.group(1).strip(), profile)
-        if col_res.matched and col_res.matched in profile.categorical_columns + profile.boolean_columns:
-            filters.append(FilterSpec(column=col_res.matched, operator="=", value=m_for.group(2).strip()))
-            return filters
+    # 2. "for/in <col> <val>" (without =) e.g. "for Country France" or "in season 3"
+    if not filters:
+        m_for = re.search(
+            r"\b(?:for|in)\s+([a-zA-Z_][a-zA-Z0-9_]*)\s+([a-zA-Z0-9_\-]+)\b",
+            residual,
+            re.I,
+        )
+        if m_for:
+            col_res = match_column_phrase(m_for.group(1).strip(), profile)
+            if col_res.matched:
+                c_prof = next((c for c in profile.columns if c.name == col_res.matched), None)
+                raw_v = m_for.group(2).strip()
+                is_discrete_num = c_prof and c_prof.semantic_type == "numeric" and re.match(r"^-?\d+(\.\d+)?$", raw_v)
+                if col_res.matched in profile.categorical_columns + profile.boolean_columns or is_discrete_num:
+                    filters.append(
+                        FilterSpec(
+                            column=col_res.matched,
+                            operator="=",
+                            value=_coerce_filter_val(col_res.matched, raw_v, profile),
+                        )
+                    )
+                    residual = (residual[: m_for.start()] + " " + residual[m_for.end() :]).strip()
 
-    # Multi-value "for A and B" matching sample values in a single categorical column
-    m_in = re.search(
-        r"\b(?:for|in)\s+([a-zA-Z0-9_\-]+)\s+and\s+([a-zA-Z0-9_\-]+)\b",
-        nq.original,
-        re.I,
-    )
-    if m_in:
-        v1, v2 = m_in.group(1).strip(), m_in.group(2).strip()
-        owners = [
-            c.name
-            for c in profile.columns
-            if c.semantic_type in ("categorical", "boolean")
-            and {str(s).lower() for s in c.sample_values} & {v1.lower(), v2.lower()}
-        ]
-        if len(owners) == 1:
-            filters.append(FilterSpec(column=owners[0], operator="in", value=[v1, v2]))
-            return filters
+    # 2b. "for/in <sample_val>" (without column name) e.g. "for France", "for IBM", "for United Kingdom"
+    if not filters:
+        m_val = re.search(
+            r"\b(?:for|in)\s+([a-zA-Z0-9_\- ]+?)(?:\?|$|\s+by\b|\s+and\b|\s+where\b)",
+            residual,
+            re.I,
+        )
+        if m_val:
+            cand_val = m_val.group(1).strip()
+            owners = _find_value_owner_columns(cand_val, profile, df=df)
+            if len(owners) == 1:
+                filters.append(FilterSpec(column=owners[0], operator="=", value=cand_val))
+                residual = (residual[: m_val.start()] + " " + residual[m_val.end() :]).strip()
 
-    # Negation filters ("excluding Laptop", "except South", "without Phone")
+    # 3. Multi-value "for A and B" matching sample values in a single categorical column
+    if not filters:
+        m_in = re.search(
+            r"\b(?:for|in)\s+([a-zA-Z0-9_\-]+)\s+and\s+([a-zA-Z0-9_\-]+)\b",
+            residual,
+            re.I,
+        )
+        if m_in:
+            v1, v2 = m_in.group(1).strip(), m_in.group(2).strip()
+            owners = [
+                c.name
+                for c in profile.columns
+                if c.semantic_type in ("categorical", "boolean")
+                and {str(s).lower() for s in c.sample_values} & {v1.lower(), v2.lower()}
+            ]
+            if len(owners) == 1:
+                filters.append(FilterSpec(column=owners[0], operator="in", value=[v1, v2]))
+                residual = (residual[: m_in.start()] + " " + residual[m_in.end() :]).strip()
+
+    # 4. Multi-word negation filters ("excluding United Kingdom", "excluding Laptop")
     m_neg = re.search(
-        r"\b(?:excluding|except|without|not\s+including)\s+([a-zA-Z0-9_\-]+)\b",
-        nq.original,
+        r"\b(?:excluding|except|without|not\s+including)\s+([a-zA-Z0-9_\- ]+?)(?:\?|$|\s+and\b|\s+by\b)",
+        residual,
         re.I,
     )
     if m_neg:
         val = m_neg.group(1).strip()
-        owners = [
-            c.name
-            for c in profile.columns
-            if c.semantic_type in ("categorical", "boolean")
-            and val.lower() in {str(s).lower() for s in c.sample_values}
-        ]
+        owners = _find_value_owner_columns(val, profile, df=df)
         if len(owners) == 1:
             filters.append(FilterSpec(column=owners[0], operator="!=", value=val))
-            return filters
+            residual = (residual[: m_neg.start()] + " " + residual[m_neg.end() :]).strip()
 
-    return filters
+    # Completeness gate: detect any remaining unparsed filter conditions
+    res_low = residual.lower()
+    has_unparsed = bool(
+        re.search(r"\b(where|excluding|except|without|between|above|below|under|over|more than|less than|but not|during)\b", res_low)
+        or re.search(r"(>=|<=|!=|>|<)", res_low)
+    )
+    res_cleaned = re.sub(r"[^a-z0-9_ ]+", " ", res_low).strip()
+    return filters, res_cleaned, has_unparsed
 
 
 def _extract_group_by(
@@ -224,6 +305,7 @@ def _pick_primary_metric(profile: DatasetProfile) -> Optional[str]:
 def parse_deterministic_intent(
     nq: NormalizedQuestion,
     profile: DatasetProfile,
+    df: Any = None,
 ) -> tuple[Optional[QueryPlan], bool]:
     """
     Attempt deterministic intent parsing across broad analytical categories.
@@ -296,7 +378,7 @@ def parse_deterministic_intent(
     if any(kw in lower for kw in ("anomal", "outlier", "unusual value", "unusual quantit", "unusual rental", "unusual price")):
         return QueryPlan(analysis_type="anomalies"), True
 
-    if any(kw in lower for kw in ("missing value", "missing cell", "null value", "empty cell", "missing customer")):
+    if any(kw in lower for kw in ("missing value", "missing cell", "null value", "empty cell", "missing customer", "missing from this dataset", "what is missing")):
         return QueryPlan(analysis_type="missing_values"), True
 
     if any(kw in lower for kw in ("duplicate row", "duplicates", "duplicate record")):
@@ -305,12 +387,25 @@ def parse_deterministic_intent(
     if any(kw in lower for kw in ("summarize", "summary", "overview")):
         return QueryPlan(analysis_type="summary"), True
 
-    chart_type = _detect_chart_type(lower)
-    filters = _extract_simple_filter(nq, profile)
+    # Guard causal/sentiment/fraud premises & unknown underscore compound identifiers (e.g., bitcoin_price)
+    if re.search(r"\b(dislike|hate|love|sentiment|feedback|fraud|fraudulent)\b", lower):
+        return (
+            QueryPlan(
+                analysis_type="unsupported",
+                reason="This dataset does not contain customer feedback/sentiment or confirmed fraud labels; statistical metrics or outliers alone cannot establish those claims.",
+            ),
+            True,
+        )
+    known_col_low = {c.name.lower() for c in profile.columns}
+    for tok_u in re.findall(r"\b[a-z]+_[a-z0-9_]+\b", lower):
+        if tok_u not in known_col_low:
+            return None, False
 
-    # Never silently drop negation phrasing ("excluding X", "except X", "without X")
-    if not filters and re.search(r"\b(excluding|except|without|not\s+including)\b", lower):
+    chart_type = _detect_chart_type(lower)
+    filters, residual_cleaned, has_unparsed_filter = _extract_filters_and_residual(nq, profile, df=df)
+    if has_unparsed_filter:
         return None, False
+    residual_tokens = residual_cleaned.split()
 
     # 4. Handle subjective "underperforming"
     if "underperforming" in lower or "underperform" in lower:
@@ -365,22 +460,23 @@ def parse_deterministic_intent(
         agg = "median"
     elif eff_tokens & _AVG_WORDS:
         agg = "avg"
-    elif eff_tokens & _SUM_WORDS:
+    elif (eff_tokens & _SUM_WORDS) or any(p in lower for p in _SUM_PHRASES):
         agg = "sum"
     elif eff_tokens & _MAX_WORDS:
         agg = "max"
     elif eff_tokens & _MIN_WORDS:
         agg = "min"
     else:
-        # Fuzzy match misspelled aggregation words (e.g., "avrage" -> "avg")
+        # Fuzzy match misspelled aggregation words (e.g., "avrage" -> "avg", "totl" -> "sum")
         _fuzzy_agg_targets = (
             ("average", "avg"),
+            ("total", "sum"),
             ("median", "median"),
             ("minimum", "min"),
             ("maximum", "max"),
         )
         for tok in eff_tokens:
-            if len(tok) < 5:
+            if len(tok) < 4:
                 continue
             for target_word, op in _fuzzy_agg_targets:
                 if fuzz.ratio(tok, target_word) >= 82.0:
@@ -389,10 +485,10 @@ def parse_deterministic_intent(
             if agg is not None:
                 break
 
-    # 6. Identify Metric, Derived Product, & Group-By
+    # 6. Identify Metric, Derived Product, & Group-By (using residual text with filter clauses stripped)
     derived_pair = _find_derived_product_cols(lower, profile)
     metric_res = find_columns_in_question(
-        nq.tokens, nq.cleaned, profile, allowed_types={"numeric"}
+        residual_tokens, residual_cleaned, profile, allowed_types={"numeric"}
     )
     if metric_res.ambiguous and not derived_pair:
         return (
@@ -442,6 +538,17 @@ def parse_deterministic_intent(
     # Prevent using the same column as both metric and group_by
     if group_col and metric_col == group_col:
         metric_col = _pick_primary_metric(profile)
+
+    # Subjective "best" / "bad" without an explicit metric -> ask clarification rather than counting rows
+    if re.search(r"\b(best|bad)\b", lower) and not metric_col and not derived_pair:
+        return (
+            QueryPlan(
+                analysis_type="clarification",
+                clarification_message="How should this be measured? Please specify a numeric metric column (e.g., Quantity, UnitPrice, or revenue).",
+                clarification_options=[f"By {c}" for c in profile.numeric_columns[:4]],
+            ),
+            True,
+        )
 
     # 7. Time-based monthly trends (also handles "most important metric over time")
     is_trend = any(p in lower for p in _TREND_PATTERNS)

@@ -1,17 +1,28 @@
 # Project Progress Log
 
 ## Current Phase
-**UX Redesign, Dataset Intelligence & Real-World Validation (`COMPLETED LOCALLY`)**
+**Production Audit Remediation — Batches 1–5 Implemented & API-Verified (`LOCAL`)**
 
 ## Completed Tasks (Latest Milestone)
-- **UX Redesign & Full-Screen Workspace:** Converted the outer layout to a flush, full-viewport edge-to-edge desktop workspace without outer rounded card borders (`App.tsx`), paired with slim `WorkspaceSidebarRail.tsx`, streamlined `FloatingNavigation.tsx`, bright center Chart Studio canvas, non-sticky `Q` rail toggle that expands into a dedicated adjacent Right AI Sidebar (`FloatingAssistant.tsx`), and explicit `@custom-variant dark` in `index.css`.
-- **Categorical Intelligence & Fallback Upgrade:** Improved `intelligence.py`, `insights.py`, `intent_parser.py`, and `router.py` so even categorical-only/survey CSVs always receive 5–6 tailored starter questions, record-count breakdown queries, schema inspection, and helpful offline starter suggestions (`36/36` pytest tests passing; `vite build` 0 errors).
-- **Dataset Intelligence & Broad Hybrid NLP:** Added cached `DatasetIntelligenceProfile` (`services/intelligence.py`), fixed `context_resolver.py` pronoun trap so `"What is this report about?"` and chart explanation queries never trigger false clarifications, added derived `Quantity * UnitPrice`, discrete integer grouping (`hr`, `season`, `workingday`), Pearson correlation, and domain/column definitions.
-- **Metric Ranking Refinement:** Added shared `rank_numeric_metrics` & `rank_categorical_dimensions` in `analytics.py` so discrete integer codes (`season`, `yr`, `mnth`, `hr`) and high-cardinality ID strings (`InvoiceNo`) do not supersede core metrics (`cnt`, `Quantity`) in insights, intelligence, and adaptive dashboards.
-- **Real-World Dataset Validation:** Downloaded and prepared UCI Online Retail (`50,000 × 8`, 4.28 MB) and UCI Bike Sharing (`17,379 × 17`, 1.10 MB) via `scripts/prepare_real_datasets.py`; verified end-to-end via `scripts/eval_realworld.py` and `test_phase6_realworld.py` (`35/35` pytest tests passing) and verified `npm run build` (`tsc && vite build`, 0 errors).
-
-- **Live LLM Integration Verified (`.env` Local Only):** Updated `backend/app/config.py` to load git-ignored `.env` automatically and `backend/app/nlp/llm_provider.py` to configure Groq OpenAI-compatible tool calling (`gsk_` prefix -> `https://api.groq.com/openai/v1`, `openai/gpt-oss-120b`, `max_tokens >= 2000`, `tool_choice="auto"`). Verified live structured SQL planning (`route="llm"`, `SUM("revenue")` across `region`) and grounded clarification responses.
+- **Batches 1–5 Remediation Completed (`backend` + `frontend`):**
+  - **Security & Integrity (`Batch 1`):** Enforced strict `400` on missing `X-Session-ID` (`datasets.py`, `chats.py`, `pins.py`), sanitized upload filenames (`Path.name`), neutralized CSV formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`) in `FloatingAssistant.tsx`, preserved leading-zero IDs (`00123`) in `csv_validator.py`, and added `$`/`%` `inconsistent_types` warnings in `data_quality.py`.
+  - **Numerical Correctness & Routing (`Batches 2–3`):** Fixed word-boundary column matching (`column_matcher.py`), implemented full-column categorical & discrete-numeric filter extraction (`=`, `!=`, `>`, `>=`, `<`, `<=`, `have/with`, `for <val>`, multi-word `excluding ...`) with `has_unparsed_filter` completeness gate (`intent_parser.py`), guarded subjective/fraud/unknown-compound queries, broadened chart-aware context (`context_resolver.py`, `query_executor.py`), and added `duckdb.Error` guard.
+  - **Charts, UX & Performance (`Batches 4–5`):** Raised default scatter cap to `500` (`charts.py`), added wide-dataset column search & scatter cap selector in `ChartStudio.tsx`, and added fast-path digit-ratio check in `profiler.py` (`50k` Retail upload + profile reduced to `2,925.6 ms`).
+- **Verification Results:**
+  - `pytest backend/tests/` (`43 / 43` passed, including 7 new tests in `test_phase7_remediation.py`).
+  - `npm run build` (`tsc && vite build`, `0` errors in `1.41s`).
+  - **160-Question Benchmark Rerun:** Strict `PASS` rose `83 -> 112` (`FAIL_DESC`: `13 -> 0`, `FAIL_NUM`: `13 -> 1`, `FAIL_SHOULD_REFUSE`: `5 -> 1`; `42` of `46` `INFO` cases verified correct = `154 / 160` effective), while LLM tokens dropped `73%` (`21,337 -> 5,848`).
+  - **50-Question Held-Out Evaluation:** **`50 / 50` (`100.0%`)** against independent Pandas ground truths.
 
 ## Blocked / Remaining Manual User Actions
-- **Automated Visual Screenshots (`BLOCKED`):** Chrome DevTools remote debugging (`DevToolsActivePort`) was unavailable; inspect `http://127.0.0.1:5173/` visually in your browser and capture your 10–30s demo video.
-- **GitHub Push:** Run `git push origin main` when ready to push commits past `da69c96` (never commits `.env`).
+- **Automated Browser DOM Verification (`BLOCKED`):** Chrome DevTools remote debugging (`DevToolsActivePort` not found in default Chrome profile) prevented automated DOM interaction; user should verify `http://127.0.0.1:5173/` visually or enable `chrome://inspect/#remote-debugging`.
+- **GitHub Push:** Only local commits created; push manually when ready.
+
+
+---
+
+## PRODUCTION AUDIT — FINDINGS AND PROPOSED IMPROVEMENTS
+- **Independent Audit Completed (`production_audit/`):** Tested 6 datasets (`A_Retail` `50k×8`, `B_Bike` `17.4k×17`, `C_DowJones` `750×16`, `D_Heart` `303×14`, `E_Wide` `15k×29`, `F_Adversarial` `5×9`), 160 AI/Pandas questions (`83` PASS, `46` INFO, `31` FAIL), 14 chart cases, 10-turn memory, security isolation, scaling (`100`–`99,999` rows), and `36/36` regression `pytest` cases.
+- **Confirmed Gaps (`AWAITING APPROVAL`):** `AI-001` (`"average"` -> `"age"`), `AI-002` (numeric/range `WHERE` filters), `AI-003` (`SUM(CustomerID)` & `"bitcoin_price"`), `BUG-001` (leading zeros & `$` currency), `SEC-001`/`SEC-002` (`profile.filename` traversal & `"default-session"` fallback), `AI-004`/`AI-005`, `CHART-001`.
+- **Pending Verification:** Live browser Chrome DevTools screenshots (`DevToolsActivePort` unavailable).
+- **Proposed Roadmap:** Batches 1–5 (`production_audit/FIX_PLAN.md`) & Phase 7 features (`production_audit/PROPOSED_FEATURES.md`) are `AWAITING APPROVAL`.

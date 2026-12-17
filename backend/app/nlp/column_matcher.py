@@ -166,13 +166,12 @@ def find_columns_in_question(
         if t not in stopwords and len(t) >= 3:
             ngrams.append(t)
 
-    # First check direct phrase match against full question for multi-word column names
+    # First check direct word-boundary match against full question for column names
     for c in profile.columns:
         if allowed_types and c.semantic_type not in allowed_types:
             continue
         col_norm = _norm_name(c.name)
-        if col_norm and col_norm in cleaned_question:
-            # Check if another column also matches
+        if col_norm and re.search(rf"\b{re.escape(col_norm)}\b", cleaned_question):
             res = match_column_phrase(col_norm, profile, allowed_types=allowed_types)
             if res.matched or res.ambiguous:
                 return res

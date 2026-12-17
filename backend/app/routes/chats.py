@@ -12,7 +12,9 @@ router = APIRouter(prefix="/api/chats", tags=["chats"])
 
 
 def _require_session(x_session_id: Optional[str]) -> str:
-    return x_session_id.strip() if x_session_id and x_session_id.strip() else "default-session"
+    if not x_session_id or not x_session_id.strip():
+        raise HTTPException(status_code=400, detail="Missing X-Session-ID header.")
+    return x_session_id.strip()
 
 
 class CreateChatRequest(BaseModel):

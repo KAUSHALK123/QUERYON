@@ -9,7 +9,7 @@ import pandas as pd
 from app.models import ColumnProfile, DatasetProfile, SemanticType
 
 _ID_NAME_PATTERN = re.compile(
-    r"(^id$|_id$|^uuid$|^guid$|phone|mobile|zip|postal|pincode|ssn|code$)",
+    r"(^id$|_id$|^customerid$|^accountid$|^invoiceno$|^stockcode$|^uuid$|^guid$|phone|mobile|zip|postal|pincode|ssn|code$)",
     re.IGNORECASE,
 )
 _BOOL_VALUES = {"true", "false", "yes", "no"}
@@ -53,6 +53,9 @@ def _is_datetime_series(series: pd.Series) -> bool:
         return False
 
     sample = non_null.astype(str).str.strip().head(200)
+    # Fast-path skip long free-text or digitless strings before calling pd.to_datetime
+    if float(sample.str.contains(r"\d", regex=True).mean()) < 0.8:
+        return False
     # Require at least one date separator (-, /, :) so plain words/numbers aren't coerced
     has_date_chars = sample.str.contains(r"[-/:]", regex=True).mean()
     if has_date_chars < 0.8:

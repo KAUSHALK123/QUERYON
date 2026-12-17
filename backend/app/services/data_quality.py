@@ -63,13 +63,19 @@ def evaluate_data_quality(df: pd.DataFrame, profile: DatasetProfile) -> DataQual
                 )
             )
 
-        # Check for numeric-looking strings (including comma-formatted numbers) inside categorical columns
+        # Check for numeric-looking strings (including comma/currency/percentage-formatted numbers) inside categorical columns
         if col_prof.semantic_type == "categorical":
             series = df[col_prof.name].dropna()
             if not series.empty:
-                cleaned_str = series.astype(str).str.strip().str.replace(",", "", regex=False)
+                raw_str = series.astype(str).str.strip()
+                cleaned_str = (
+                    raw_str.str.replace(",", "", regex=False)
+                    .str.replace(r"^[$€£₹]", "", regex=True)
+                    .str.replace(r"%$", "", regex=True)
+                )
                 coerced = pd.to_numeric(cleaned_str, errors="coerce")
                 numeric_ratio = float(coerced.notna().mean())
+                has_currency_or_pct = bool(raw_str.str.contains(r"^[$€£₹]|%$", regex=True).any())
                 if 0.3 <= numeric_ratio < 1.0:
                     bad_count = int(coerced.isna().sum())
                     issues.append(
@@ -82,6 +88,20 @@ def evaluate_data_quality(df: pd.DataFrame, profile: DatasetProfile) -> DataQual
                             description=(
                                 f"Column '{col_prof.name}' mixes numbers/comma-formatted numbers and text "
                                 f"({bad_count} non-numeric value(s) prevented numeric parsing)."
+                            ),
+                        )
+                    )
+                elif numeric_ratio == 1.0 and has_currency_or_pct:
+                    issues.append(
+                        DataQualityIssue(
+                            column=col_prof.name,
+                            issue_type="inconsistent_types",
+                            severity="info",
+                            count=len(series),
+                            percentage=100.0,
+                            description=(
+                                f"Column '{col_prof.name}' contains currency/percentage-formatted values stored as text, "
+                                "so numeric aggregations cannot run on it directly without stripping symbols."
                             ),
                         )
                     )

@@ -1,0 +1,227 @@
+{
+  "chart_matrix": [
+    {
+      "case": "bar_cat_sum",
+      "status": 200,
+      "expected": 200,
+      "points": 25,
+      "disclosure": "Showing top 25 categories for readability."
+    },
+    {
+      "case": "bar_cat_count",
+      "status": 200,
+      "expected": 200,
+      "points": 25,
+      "disclosure": "Showing top 25 categories for readability."
+    },
+    {
+      "case": "bar_id_x",
+      "status": 200,
+      "expected": "check",
+      "points": 4,
+      "disclosure": null
+    },
+    {
+      "case": "bar_constant_col",
+      "status": 200,
+      "expected": 200,
+      "points": 1,
+      "disclosure": null
+    },
+    {
+      "case": "line_date_sum",
+      "status": 200,
+      "expected": 200,
+      "points": 12,
+      "disclosure": null
+    },
+    {
+      "case": "line_text_rejected",
+      "status": 400,
+      "expected": 400,
+      "points": 0,
+      "disclosure": "Line chart requires a date/time or numeric X-axis; 'Country' is categorical."
+    },
+    {
+      "case": "line_date_text_rejected",
+      "status": 400,
+      "expected": 400,
+      "points": 0,
+      "disclosure": "Aggregation 'sum' requires a numeric Y column; 'Country' is categorical."
+    },
+    {
+      "case": "line_mixed_dates",
+      "status": 200,
+      "expected": "check",
+      "points": 3,
+      "disclosure": null
+    },
+    {
+      "case": "pie_cat_positive",
+      "status": 200,
+      "expected": "check",
+      "points": 4,
+      "disclosure": null
+    },
+    {
+      "case": "pie_negative_rejected",
+      "status": 400,
+      "expected": 400,
+      "points": 0,
+      "disclosure": "Pie charts cannot display negative values. Use a Bar chart instead."
+    },
+    {
+      "case": "pie_retail_negative_country",
+      "status": 200,
+      "expected": "check",
+      "points": 25,
+      "disclosure": "Showing top 25 categories for readability."
+    },
+    {
+      "case": "scatter_num_num",
+      "status": 200,
+      "expected": 200,
+      "points": 25,
+      "disclosure": "Sampled 25 points from 17379 rows for readability."
+    },
+    {
+      "case": "scatter_text_rejected",
+      "status": 400,
+      "expected": 400,
+      "points": 0,
+      "disclosure": "Scatter plot requires both X and Y columns to be numeric."
+    },
+    {
+      "case": "bar_empty_filter",
+      "status": 400,
+      "expected": "check",
+      "points": 0,
+      "disclosure": "No rows match filter Country = 'Atlantis'."
+    }
+  ],
+  "chart_aware_ai": [
+    {
+      "case": "bar_explain",
+      "route": "deterministic",
+      "llm_called": false,
+      "answer": "This bar chart plots Quantity (sum) by Country across 5 point(s). The highest plotted value is United Kingdom at 389,003.00, and the lowest is Germany at 11,231.00."
+    },
+    {
+      "case": "bar_highest",
+      "route": "unsupported",
+      "llm_called": false,
+      "answer": "Could not map this phrasing to valid columns or supported operations in your active dataset. Try dataset questions like: \"What is this dataset about?\", \"Which Country has the highest Quantity?\", \"Show"
+    },
+    {
+      "case": "bar_nontechnical",
+      "route": "deterministic",
+      "llm_called": false,
+      "answer": "This bar chart plots Quantity (sum) by Country across 5 point(s). The highest plotted value is United Kingdom at 389,003.00, and the lowest is Germany at 11,231.00."
+    },
+    {
+      "case": "bar_better_viz",
+      "route": "unsupported",
+      "llm_called": false,
+      "answer": "Could not map this phrasing to valid columns or supported operations in your active dataset. Try dataset questions like: \"What is this dataset about?\", \"Which Country has the highest Quantity?\", \"Show"
+    },
+    {
+      "case": "scatter_explain",
+      "route": "deterministic",
+      "llm_called": false,
+      "answer": "This scatter chart plots cnt (values) by temp across 25 point(s). The highest plotted value is 0.66 at 852.00, and the lowest is 0.5 at 2.00."
+    },
+    {
+      "case": "after_chart_switch_line",
+      "route": "deterministic",
+      "mentions_line_or_date": true,
+      "mentions_stale_uk": false,
+      "answer": "This line chart plots Quantity (sum) by InvoiceDate across 12 point(s). The highest plotted value is 2011-11 at 62,013.00, and the lowest is 2011-02 at 26,572.00."
+    }
+  ],
+  "selected_scope": {
+    "expected_selected_sum": 34.0,
+    "full_dataset_sum": 476335.0,
+    "got_sum": 34,
+    "matches_selected_only": true,
+    "scope_label": "selected (5 rows), cols: Quantity"
+  },
+  "conversation_10_turns": [
+    {
+      "question": "What is this dataset about?",
+      "route": "deterministic",
+      "llm_called": false,
+      "has_chart": false,
+      "answer": "Verified facts: dataset_a_retail_50k.csv contains 50,000 records across 8 columns. Inferred domain: This dataset appears to contain retail transaction line item"
+    },
+    {
+      "question": "Which country has the highest Quantity?",
+      "route": "deterministic",
+      "llm_called": false,
+      "has_chart": false,
+      "answer": "United Kingdom has the highest sum of Quantity: 389,003."
+    },
+    {
+      "question": "Show its monthly trend.",
+      "route": "deterministic",
+      "llm_called": false,
+      "has_chart": true,
+      "answer": "Monthly sum of Quantity spans 12 period(s) from 2010-12 (35,780) to 2011-11 (53,344)."
+    },
+    {
+      "question": "Compare it with France.",
+      "route": "clarification",
+      "llm_called": true,
+      "has_chart": false,
+      "answer": "What specific metric would you like to compare between United Kingdom and France? For example, total sales (Quantity * UnitPrice), total quantity sold, number o"
+    },
+    {
+      "question": "What explains the difference?",
+      "route": "clarification",
+      "llm_called": true,
+      "has_chart": false,
+      "answer": "Could you please clarify which difference you are referring to? For example, are you interested in differences between countries, products, time periods, or any"
+    },
+    {
+      "question": "Show that as a bar chart.",
+      "route": "deterministic",
+      "llm_called": false,
+      "has_chart": true,
+      "answer": "Monthly sum of Quantity spans 12 period(s) from 2010-12 (35,780) to 2011-11 (53,344)."
+    },
+    {
+      "question": "What is the total Quantity excluding United Kingdom?",
+      "route": "unsupported",
+      "llm_called": false,
+      "has_chart": false,
+      "answer": "Could not map this phrasing to valid columns or supported operations in your active dataset. Try dataset questions like: \"What is this dataset about?\", \"Which C"
+    },
+    {
+      "question": "What are the anomalies in Quantity?",
+      "route": "deterministic",
+      "llm_called": false,
+      "has_chart": false,
+      "answer": "Detected 9233 statistical outlier(s) using the 1.5x IQR rule."
+    },
+    {
+      "question": "What columns are missing values?",
+      "route": "deterministic",
+      "llm_called": false,
+      "has_chart": false,
+      "answer": "Found 12,386 missing cell(s) across 2 column(s): Description (155 / 0.31%), CustomerID (12,231 / 24.46%)."
+    },
+    {
+      "question": "Summarize everything we discovered.",
+      "route": "deterministic",
+      "llm_called": false,
+      "has_chart": false,
+      "answer": "dataset_a_retail_50k.csv has 50,000 rows, 8 columns, and 96.9% cell completeness (35 duplicate row(s))."
+    }
+  ],
+  "identical_filenames": {
+    "f1_chat_id": "chat_e7e6d82856",
+    "f2_chat_id": "chat_b2646813bf",
+    "f1_msgs": 2,
+    "f2_msgs": 0,
+    "isolated": true
+  }
+}

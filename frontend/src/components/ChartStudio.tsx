@@ -81,6 +81,8 @@ export function ChartStudio({
   );
   const [filterColumn, setFilterColumn] = useState(sharedFilter?.column || '');
   const [filterValue, setFilterValue] = useState(sharedFilter?.value || '');
+  const [limit, setLimit] = useState<number>(500);
+  const [colSearch, setColSearch] = useState('');
   const [chartData, setChartData] = useState<ChartResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -143,6 +145,7 @@ export function ChartStudio({
       aggregation,
       filter_column: filterColumn || undefined,
       filter_value: filterValue || undefined,
+      limit: chartType === 'scatter' ? limit : 25,
     })
       .then((res) => {
         if (active) {
@@ -173,7 +176,7 @@ export function ChartStudio({
     return () => {
       active = false;
     };
-  }, [profile.dataset_id, chartType, xColumn, yColumn, aggregation, filterColumn, filterValue]);
+  }, [profile.dataset_id, chartType, xColumn, yColumn, aggregation, filterColumn, filterValue, limit]);
 
   function handleDrop(target: 'x' | 'y' | 'filter', e: React.DragEvent) {
     e.preventDefault();
@@ -355,8 +358,23 @@ export function ChartStudio({
               </select>
             </div>
           ) : (
-            <div className="space-y-1 rounded-xl p-2 border border-[var(--glass-border-subtle)] bg-white/60 dark:bg-[#052738]/70 flex items-center text-[11px] text-[var(--text-secondary)]">
-              Scatter plots raw numeric X vs Y points directly (sampled up to 500 points).
+            <div className="space-y-1 rounded-xl p-2 border border-[var(--glass-border-subtle)] bg-white/60 dark:bg-[#052738]/70">
+              <label
+                htmlFor="scatter-limit"
+                className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]"
+              >
+                Scatter Sample Cap
+              </label>
+              <select
+                id="scatter-limit"
+                value={limit}
+                onChange={(e) => setLimit(Number(e.target.value))}
+                className="w-full rounded-lg border border-[var(--glass-border-subtle)] bg-white/95 dark:bg-[#083b54] px-2.5 py-1.5 text-xs text-[var(--text-primary)]"
+              >
+                <option value={100}>100 points</option>
+                <option value={250}>250 points</option>
+                <option value={500}>500 points (max)</option>
+              </select>
             </div>
           )}
 
@@ -407,25 +425,42 @@ export function ChartStudio({
           </div>
         </div>
 
-        {/* Draggable Column Pills Strip */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-1">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] mr-1">
-            Columns:
-          </span>
-          {profile.columns.map((col) => (
-            <div
-              key={col.name}
-              draggable
-              onDragStart={(e) => e.dataTransfer.setData('text/plain', col.name)}
-              className="inline-flex items-center gap-1 rounded-lg border border-[var(--glass-border-subtle)] bg-white/90 dark:bg-[#07374e] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-primary)] cursor-grab active:cursor-grabbing hover:border-[var(--ocean-blue)]"
-            >
-              <GripVertical className="w-3 h-3 text-[var(--text-muted)]" />
-              <span>{col.name}</span>
-              <span className="rounded px-1 text-[9px] font-bold uppercase bg-[var(--ocean-blue)]/12 text-[var(--ocean-blue)] dark:text-[var(--aqua)]">
-                {col.semantic_type}
-              </span>
-            </div>
-          ))}
+        {/* Draggable Column Pills Strip (Searchable & Truncated for Wide Datasets) */}
+        <div className="space-y-1.5 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+              Columns ({profile.columns.length}) — Drag into X, Y, or Filter:
+            </span>
+            {profile.columns.length > 8 && (
+              <input
+                type="search"
+                value={colSearch}
+                onChange={(e) => setColSearch(e.target.value)}
+                placeholder="Filter columns..."
+                aria-label="Filter Chart Studio columns"
+                className="rounded-lg border border-[var(--glass-border-subtle)] bg-white/95 dark:bg-[#083b54] px-2.5 py-1 text-[11px] text-[var(--text-primary)] w-44"
+              />
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 max-h-24 overflow-y-auto pr-1">
+            {profile.columns
+              .filter((c) => !colSearch.trim() || c.name.toLowerCase().includes(colSearch.trim().toLowerCase()))
+              .map((col) => (
+                <div
+                  key={col.name}
+                  draggable
+                  title={`${col.name} (${col.semantic_type})`}
+                  onDragStart={(e) => e.dataTransfer.setData('text/plain', col.name)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--glass-border-subtle)] bg-white/90 dark:bg-[#07374e] px-2 py-0.5 text-[11px] font-semibold text-[var(--text-primary)] cursor-grab active:cursor-grabbing hover:border-[var(--ocean-blue)] max-w-[190px]"
+                >
+                  <GripVertical className="w-3 h-3 shrink-0 text-[var(--text-muted)]" />
+                  <span className="truncate">{col.name}</span>
+                  <span className="shrink-0 rounded px-1 text-[9px] font-bold uppercase bg-[var(--ocean-blue)]/12 text-[var(--ocean-blue)] dark:text-[var(--aqua)]">
+                    {col.semantic_type}
+                  </span>
+                </div>
+              ))}
+          </div>
         </div>
       </GlassPanel>
 

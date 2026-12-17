@@ -60,3 +60,26 @@
 | **Correlation analysis** | `WOW` | Phase 4 | Pandas numerical correlation matrix/heatmap with non-causation note |
 | **LLM usage & performance dashboard** | `WOW` | Phase 4 | Tracks total questions, route counts, tokens, cache hits, and LLM-free rate |
 | **External scheduled/email automation** | `HOLD` | Future | Deferred; downloadable report covers assignment need |
+
+
+---
+
+## PRODUCTION AUDIT — FINDINGS AND PROPOSED IMPROVEMENTS
+
+> **Audit Status:** Independent testing complete (`production_audit/AUDIT_REPORT.md`). **Readiness:** `Requires important fixes`. **All proposed fixes & features are `AWAITING APPROVAL` (not implemented).**
+
+### Confirmed Failures & Limitations
+- **`AI-001` (High):** Substring match in `column_matcher.py` caused `"What is the average chol?"` on `D_Heart` to query `AVG("age")` (`54.44` instead of `246.69`).
+- **`AI-002` (High):** Numeric filters (`hr = 17`, `yr = 1`, `season 3`, `lights > 0`) polluted metric selection or dropped `>` filters silently.
+- **`AI-003` (High):** Deterministic rules answered `"Explain why customers dislike a product"` with `SUM("CustomerID")` and `"What is the total bitcoin_price?"` with `SUM("UnitPrice")`.
+- **`BUG-001` (High):** Leading-zero IDs (`00123`) were converted to integer `123`, and `$15.82` Dow Jones currency strings remained `categorical`.
+- **`SEC-001` / `SEC-002` (Medium):** Path traversal `../../` remained in `profile.filename` metadata, and missing `X-Session-ID` shared `"default-session"`.
+- **`AI-004` / `AI-005` / `CHART-001` (Medium/Low):** Gaps on `"What does each row represent?"`, `"important columns"`, multi-word `"excluding United Kingdom"`, `"in this chart"`, and scatter defaulting to `25` points.
+- **Pending Verification:** Live browser Chrome DevTools screenshots (`DevToolsActivePort` unavailable).
+
+### Proposed Features & Recommended Phase Allocation (`AWAITING APPROVAL`)
+| Proposed Item | Target Phase | Effort | Status |
+|---|---|---:|---|
+| Batch 1–2 Correctness & Security Fixes (`AI-001..003`, `BUG-001`, `SEC-001..002`) | Phase 6 Patch | ~3 h | `AWAITING APPROVAL` |
+| Batch 3–5 NLP Paraphrases, Chart-Aware Phrases, Scatter `500` Default & Upload Speedup | Phase 6 Polish | ~2 h | `AWAITING APPROVAL` |
+| Currency/Percentage Shadow Parser, User Data Dictionary & CSV Formula Neutralizer | Phase 7 | ~3.25 h | `AWAITING APPROVAL` |

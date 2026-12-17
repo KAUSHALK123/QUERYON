@@ -88,7 +88,7 @@ def resolve_follow_up(
     # Treat "it", "its", "that", "those", "them" as follow-up pronouns; treat "this" carefully
     has_pronoun = bool(re.search(r"\b(it|its|that|those|them)\b", lower))
 
-    # 0. Chart explanation requests ("Explain this chart", "Explain the current chart", etc.)
+    # 0. Chart explanation requests ("Explain this chart", "Which category is highest in this chart?", etc.)
     is_chart_explain = any(
         k in lower
         for k in (
@@ -101,11 +101,26 @@ def resolve_follow_up(
             "why is this bar",
             "what does this spike",
             "suggest a better visualization",
+            "another visualization",
+            "another chart",
+            "communicate this better",
         )
     ) or (
         has_chart_context
-        and any(w in lower for w in ("explain", "describe", "interpret", "summarize", "what does"))
-        and any(w in lower for w in ("chart", "graph", "plot", "visualization", "bar", "line"))
+        and any(
+            w in lower
+            for w in (
+                "chart",
+                "graph",
+                "plot",
+                "visualization",
+                "this relationship",
+                "this spike",
+                "this pattern",
+                "this trend",
+            )
+        )
+        and any(w in lower for w in ("explain", "describe", "interpret", "summarize", "what does", "mean", "which", "highest", "lowest", "difference", "relationship", "trend", "better", "indicate"))
     )
     if is_chart_explain:
         if has_chart_context:
@@ -210,7 +225,7 @@ def resolve_follow_up(
         )
 
     # 4. "Compare it with <Entity>"
-    m_cmp = re.search(r"\bcompare\s+(?:it|that|this)\s+(?:with|to|and)\s+([a-zA-Z0-9_\- ]+)$", nq.original, re.I)
+    m_cmp = re.search(r"\bcompare\s+(?:it|that|this)\s+(?:with|to|and)\s+([a-zA-Z0-9_\- ]+?)[?.!]*$", nq.original, re.I)
     if m_cmp:
         other = m_cmp.group(1).strip(" ?.!")
         if not ctx.last_top_entity or not ctx.last_top_group_column:

@@ -61,3 +61,14 @@
 - [x] (`TESTED` build) Top-bar dataset switcher + collapsible `FloatingAssistant` drawer + `DataExplorer` row/column scope + 1-chat-per-`dataset_id`
 - [x] (`TESTED`) Real-world evaluation (`scripts/eval_realworld.py` + `test_phase6_realworld.py`) across Online Retail & Bike Sharing (`0` LLM calls, deterministic route)
 - [ ] (`BLOCKED`) Live OpenAI/compatible LLM verification (requires user `.env` `LLM_API_KEY`) & Chrome DevTools automated screenshot capture
+
+
+---
+
+## PRODUCTION AUDIT — FINDINGS AND PROPOSED IMPROVEMENTS
+
+> **Readiness:** `Requires important fixes` | **Full Reports:** `production_audit/AUDIT_REPORT.md` | **Status:** `AWAITING APPROVAL` (no application code modified during audit).
+
+- **Confirmed Issues:** `AI-001` (`"average"` -> `"age"` substring match), `AI-002` (`WHERE` numeric/range filters polluting metrics), `AI-003` (`SUM(CustomerID)` / `"bitcoin_price"` -> `UnitPrice`), `BUG-001` (leading zeros `00123` -> `123` & `$15.82` text), `SEC-001`/`SEC-002` (`profile.filename` traversal string & `"default-session"` fallback), `AI-004`/`AI-005` (local paraphrase & chart-aware gaps), `CHART-001` (scatter `limit=25`).
+- **Pending Verification:** Automated Chrome DevTools DOM/screenshot testing (`DevToolsActivePort` unavailable).
+- **Proposed Phase Allocation:** Batch 1–2 (`Phase 6 Patch` — Security & Numerical Correctness, ~3 h), Batch 3–5 (`Phase 6 Polish` — NLP/Chart/Perf, ~2 h), Currency Parser & Data Dictionary (`Phase 7`, ~3.25 h).

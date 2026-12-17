@@ -337,7 +337,7 @@ def answer_question(
             return _finalize(resp)
 
     # 3. Deterministic NLP Parsing (0 LLM calls)
-    det_plan, handled = parse_deterministic_intent(nq, profile)
+    det_plan, handled = parse_deterministic_intent(nq, profile, df=scoped_df)
     if handled and det_plan is not None:
         try:
             validated = validate_query_plan(det_plan, profile)

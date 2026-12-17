@@ -1,0 +1,47 @@
+{
+  "security": [
+    {
+      "id": "SEC-002",
+      "name": "Missing X-Session-ID rejected with 400",
+      "passed": true
+    },
+    {
+      "id": "SEC-001",
+      "name": "Path traversal filename sanitized",
+      "passed": true,
+      "observed": "passwd.csv"
+    },
+    {
+      "id": "SEC-ISO",
+      "name": "Cross-session dataset isolation returns 404",
+      "passed": true
+    },
+    {
+      "id": "SEC-SQLI",
+      "name": "Destructive SQL blocked",
+      "passed": true
+    }
+  ],
+  "performance_retail_50k_ms": {
+    "upload_and_profile_ms": 2925.6,
+    "intelligence_cold_ms": 7.9,
+    "intelligence_warm_ms": 4.8,
+    "quality_ms": 1316.0,
+    "anomalies_ms": 1067.9,
+    "query_p95_ms": 83.6,
+    "query_samples_ms": [
+      83.6,
+      57.1,
+      65.8,
+      76.5,
+      50.1
+    ]
+  },
+  "charts": {
+    "scatter_points": 500,
+    "scatter_cap_500_ok": true,
+    "bar_points": 4,
+    "line_points": 24,
+    "pie_points": 4
+  }
+}

@@ -67,3 +67,14 @@ flowchart LR
 2. **Original Data Preservation:** Uploaded CSVs are never mutated or silently cleaned. Missing values and anomalies are reported, not dropped.
 3. **Conservative Type Inference:** ID-like columns (e.g., `order_id`, `customer_id`, `zip_code`, `phone`) are detected and excluded from numeric aggregations and IQR anomaly detection.
 4. **DuckDB Per-Query Isolation:** Analytical queries register only the active session's DataFrame into an isolated in-memory DuckDB connection.
+
+
+---
+
+## PRODUCTION AUDIT — FINDINGS AND PROPOSED IMPROVEMENTS
+- **Architecture Stress Findings (`AWAITING APPROVAL`):**
+  - `profiler.py` needs stricter ID pattern (`customerid`) and raw CSV leading-zero preservation (`BUG-001`).
+  - `column_matcher.py` requires word-boundary (`\b`) matching so `"average"` never hits `"age"` (`AI-001`), and compound rejection so `"bitcoin_price"` never hits `"UnitPrice"` (`AI-003`).
+  - `intent_parser.py` needs pre-metric `WHERE` clause stripping and numeric comparison parsing (`>`, `<`, `=`) (`AI-002`).
+  - `routes/datasets.py` should sanitize `DatasetProfile.filename` via `Path.name` (`SEC-001`) and reject missing `X-Session-ID` (`SEC-002`).
+- **Pending Verification:** Live browser rendering at `1280×720` / `1920×1080` (`DevToolsActivePort` unavailable).

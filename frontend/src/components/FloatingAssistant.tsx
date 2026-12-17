@@ -91,7 +91,10 @@ const MODES: { id: AnalysisMode; label: string; desc: string }[] = [
 
 function downloadRowsCsv(filename: string, columns: string[], rows: Record<string, unknown>[]) {
   const esc = (v: unknown) => {
-    const s = v === null || v === undefined ? '' : String(v);
+    let s = v === null || v === undefined ? '' : String(v);
+    if (/^[=+\-@\t\r]/.test(s)) {
+      s = `'${s}`;
+    }
     return s.includes(',') || s.includes('"') || s.includes('\n')
       ? `"${s.replace(/"/g, '""')}"`
       : s;

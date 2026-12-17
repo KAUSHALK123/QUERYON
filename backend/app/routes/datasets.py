@@ -50,7 +50,7 @@ router = APIRouter(prefix="/api/datasets", tags=["datasets"])
 
 def _require_session(x_session_id: Optional[str]) -> str:
     if not x_session_id or not x_session_id.strip():
-        return "default-session"
+        raise HTTPException(status_code=400, detail="Missing X-Session-ID header.")
     return x_session_id.strip()
 
 
@@ -67,7 +67,7 @@ async def upload_csv_files(
     errors: list[dict[str, str]] = []
 
     for file in files:
-        filename = file.filename or "unnamed.csv"
+        filename = Path(file.filename or "unnamed.csv").name
         try:
             raw_bytes = await file.read()
             df = validate_and_parse_csv(filename, raw_bytes)

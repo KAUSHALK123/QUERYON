@@ -174,14 +174,27 @@ def execute_query_plan(
             )
         pts = chart_context.data
         numeric_pts = [p for p in pts if isinstance(p.get("y"), (int, float))]
+        q_low = question.lower()
         if numeric_pts:
             highest = max(numeric_pts, key=lambda p: float(p["y"]))
             lowest = min(numeric_pts, key=lambda p: float(p["y"]))
-            summary = (
-                f"This {chart_context.chart_type} chart plots {chart_context.y_column or 'count'} "
-                f"({chart_context.aggregation or 'values'}) by {chart_context.x_column} across {len(pts)} point(s). "
-                f"The highest plotted value is {highest['x']} at {float(highest['y']):,.2f}, and the lowest is {lowest['x']} at {float(lowest['y']):,.2f}."
-            )
+            diff_val = float(highest["y"]) - float(lowest["y"])
+            if "another" in q_low or "better" in q_low:
+                alt = "Bar chart" if chart_context.chart_type == "pie" else (
+                    "Line chart for time trends" if chart_context.chart_type == "bar" else "Bar or Scatter chart"
+                )
+                summary = (
+                    f"This {chart_context.chart_type} chart plots {chart_context.y_column or 'count'} by {chart_context.x_column} "
+                    f"({len(pts)} points; range {float(lowest['y']):,.2f} to {float(highest['y']):,.2f}). "
+                    f"Depending on your goal, a {alt} can make exact comparisons easier."
+                )
+            else:
+                summary = (
+                    f"This {chart_context.chart_type} chart plots {chart_context.y_column or 'count'} "
+                    f"({chart_context.aggregation or 'values'}) by {chart_context.x_column} across {len(pts)} point(s). "
+                    f"The highest plotted value is {highest['x']} at {float(highest['y']):,.2f}, the lowest is {lowest['x']} at {float(lowest['y']):,.2f} "
+                    f"(difference: {diff_val:,.2f})."
+                )
         else:
             summary = f"This {chart_context.chart_type} chart plots {chart_context.x_column} vs {chart_context.y_column} ({len(pts)} points)."
         if chart_context.filter_column and chart_context.filter_value:
@@ -445,6 +458,24 @@ def execute_query_plan(
         cursor = con.execute(sql, params)
         col_names = [desc[0] for desc in cursor.description]
         raw_rows = cursor.fetchall()
+    except duckdb.Error as exc:
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+        return QueryResponse(
+            dataset_id=profile.dataset_id,
+            filename=profile.filename,
+            question=question,
+            route="clarification",
+            answer=f"Could not execute that comparison against the column types in {profile.filename}: {exc}",
+            sql=sql,
+            sql_params=params,
+            needs_clarification=True,
+            clarification_message="Check the filter value or column data type and try again.",
+            analytical_method="DuckDB SQL execution guard",
+            provenance={"source_dataset": profile.filename, "scope": scope, "route": "clarification", "mode": mode, "execution_ms": elapsed_ms},
+            llm_called=llm_called,
+            tokens_used=tokens_used,
+            execution_ms=elapsed_ms,
+        )
     finally:
         con.close()
 
