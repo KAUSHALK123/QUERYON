@@ -38,7 +38,7 @@ import {
   deleteChat,
   deleteDataset,
   deletePin,
-  downloadHtmlReport,
+  downloadPdfReport,
   getAnomalies,
   getCorrelation,
   getDashboard,
@@ -550,12 +550,12 @@ export function WorkspacePage() {
                   disabled={!activeProfile}
                   onClick={() =>
                     activeProfile &&
-                    void downloadHtmlReport(activeProfile.dataset_id, activeProfile.filename)
+                    void downloadPdfReport(activeProfile.dataset_id, activeProfile.filename)
                   }
                   className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-white/75 hover:bg-white/5 hover:text-white disabled:opacity-40"
                 >
                   <Download className="w-3.5 h-3.5 text-[#52CBD8]" />
-                  Reports
+                  PDF Reports
                 </button>
                 <button
                   type="button"
@@ -678,11 +678,11 @@ export function WorkspacePage() {
               {activeProfile && (
                 <button
                   type="button"
-                  onClick={() => void downloadHtmlReport(activeProfile.dataset_id, activeProfile.filename)}
+                  onClick={() => void downloadPdfReport(activeProfile.dataset_id, activeProfile.filename)}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-[var(--border-subtle)] bg-[var(--card-subtle)] hover:border-[var(--border-strong)]"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Report</span>
+                  <span className="hidden sm:inline">PDF Report</span>
                 </button>
               )}
               {!rightOpen && (

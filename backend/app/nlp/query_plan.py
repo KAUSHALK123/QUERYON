@@ -19,6 +19,7 @@ AnalysisType = Literal[
     "missing_values",
     "duplicates",
     "anomalies",
+    "pdf_report",
     "clarification",
     "unsupported",
 ]

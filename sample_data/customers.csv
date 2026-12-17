@@ -1,0 +1,6 @@
+customer_id,customer_name,region,segment
+CUST-01,Acme Corp,North,Enterprise
+CUST-02,Beta LLC,South,Mid-Market
+CUST-03,Gamma Inc,East,Enterprise
+CUST-04,Delta Co,West,SMB
+CUST-05,Epsilon Ltd,East,Mid-Market

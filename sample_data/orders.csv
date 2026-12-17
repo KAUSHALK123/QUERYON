@@ -1,0 +1,7 @@
+order_id,customer_id,order_date,product,quantity,unit_price,revenue
+ORD-201,CUST-01,2025-01-10,Laptop,3,1200,3600
+ORD-202,CUST-02,2025-01-15,Monitor,4,300,1200
+ORD-203,CUST-01,2025-02-05,Dock,5,180,900
+ORD-204,CUST-03,2025-02-18,Laptop,2,1200,2400
+ORD-205,CUST-04,2025-03-02,Keyboard,10,60,600
+ORD-206,CUST-06,2025-03-14,Mouse,8,35,280

@@ -16,7 +16,7 @@ import {
 import {
   createCustomWorkflow,
   deleteCustomWorkflow,
-  downloadHtmlReport,
+  downloadPdfReport,
   listWorkflowRuns,
   listWorkflows,
   runWorkflow,
@@ -388,11 +388,11 @@ export function WorkflowStudio({ activeDataset, datasets, canWrite, onRunInChat 
             {latestRun.report_ready && activeDataset && (
               <button
                 type="button"
-                onClick={() => void downloadHtmlReport(activeDataset.dataset_id, activeDataset.filename)}
+                onClick={() => void downloadPdfReport(activeDataset.dataset_id, activeDataset.filename)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-[#D2F45C] text-[#202020]"
               >
                 <Download className="w-3.5 h-3.5" />
-                Download Report
+                Download PDF Report
               </button>
             )}
           </div>

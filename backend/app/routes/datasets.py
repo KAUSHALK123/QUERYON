@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
 
 from app.auth import AuthenticatedUser, get_authorized_dataset, get_current_user, require_writer
@@ -34,9 +34,11 @@ from app.services.analytics import (
 from app.services.anomaly import detect_iqr_anomalies
 from app.services.charts import ChartValidationError, generate_chart_data
 from app.services.cleaner import CleaningRequest, apply_cleaning_operations
+from app.services.comparator import compare_datasets_side_by_side
 from app.services.csv_validator import CSVValidationError, validate_and_parse_csv
 from app.services.data_quality import evaluate_data_quality
 from app.services.exporter import generate_html_report
+from app.services.pdf_reporter import generate_pdf_report
 from app.services.insights import generate_dataset_insights
 from app.services.intelligence import (
     DatasetIntelligenceProfile,
@@ -294,6 +296,45 @@ def download_html_report(
         content=html,
         headers={"Content-Disposition": f'attachment; filename="{safe_stem}_report.html"'},
     )
+
+
+@router.get("/{dataset_id}/report.pdf")
+def download_pdf_report(
+    dataset_id: str,
+    title: Optional[str] = Query(default=None),
+    include_quality: bool = Query(default=True),
+    include_anomalies: bool = Query(default=True),
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> Response:
+    entry = get_authorized_dataset(user, dataset_id, write=False)
+    pdf_bytes = generate_pdf_report(
+        entry.df,
+        entry.profile,
+        report_title=title,
+        include_quality=include_quality,
+        include_anomalies=include_anomalies,
+    )
+    safe_stem = Path(entry.filename).stem
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{safe_stem}_report.pdf"'},
+    )
+
+
+class CompareDatasetsRequest(BaseModel):
+    dataset_a_id: str
+    dataset_b_id: str
+
+
+@router.post("/compare")
+def compare_session_datasets(
+    request: CompareDatasetsRequest,
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    entry_a = get_authorized_dataset(user, request.dataset_a_id, write=False)
+    entry_b = get_authorized_dataset(user, request.dataset_b_id, write=False)
+    return compare_datasets_side_by_side(entry_a.df, entry_a.profile, entry_b.df, entry_b.profile)
 
 
 @router.post("/join")

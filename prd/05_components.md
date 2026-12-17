@@ -51,3 +51,7 @@
 ## 12. Reproducible Code Inspector, Workflow Studio & Saved Prompts
 - **What it does:** Exposes executed DuckDB SQL, equivalent reproducible Pandas code, and validated `QueryPlan` JSON (`CodeInspector.tsx`); provides a 7-workflow prebuilt library + custom step builder (`WorkflowStudio.tsx`) with real step traces; and persists user `SavedPrompts` (`SavedPromptsPanel.tsx`).
 - **How it works:** `code_generator.py` deterministically renders Pandas code from `QueryPlan` (zero `eval()`/`exec()`); `workflow_engine.py` executes up to 10 allowlisted steps sequentially with prerequisite checks (`skipped` / `requires_approval` / `failed`), saving runs and prompts in SQLite `chat_store.py` isolated by `owner_id`.
+
+## 13. Side-by-Side Multi-CSV Comparison & ReportLab PDF Reports
+- **What it does:** Compares two authorized datasets side-by-side (`comparator.py`, `POST /api/datasets/compare`) and generates multi-page PDF reports with embedded Matplotlib charts (`pdf_reporter.py`, `GET /api/datasets/{id}/report.pdf`).
+- **How it works:** `comparator.py` aligns shared non-ID numeric metrics and computes sums, averages, % differences, quality deltas, and category/trend series; `pdf_reporter.py` renders headless Matplotlib (`Agg`) PNGs into a ReportLab `SimpleDocTemplate` with styled tables and page numbers.

@@ -342,6 +342,31 @@ def parse_deterministic_intent(
             True,
         )
 
+    # 0b. PDF Report generation intent
+    if any(
+        k in lower
+        for k in (
+            "pdf report",
+            "export this analysis as a pdf",
+            "export as pdf",
+            "executive report for this dataset",
+            "generate a report with charts",
+            "create a report from this conversation",
+        )
+    ):
+        return QueryPlan(analysis_type="pdf_report"), True
+
+    # 0c. Standalone code-generation requests ("Generate SQL for average revenue by region", "Generate Pandas code to detect anomalies")
+    m_code_prefix = re.match(
+        r"^(?:please\s+)?(?:generate|show|give me|write|create)\s+(?:the\s+)?(?:both\s+)?(?:sql|python|pandas)(?:\s+and\s+(?:sql|python|pandas))?(?:\s+code|\s+query|\s+script)?\s+(?:for|to)\s+(.+)$",
+        lower,
+    )
+    if m_code_prefix:
+        inner_q = m_code_prefix.group(1).strip(" ?.!")
+        if inner_q and inner_q not in ("this", "that", "this analysis", "the previous answer"):
+            from app.nlp.normalizer import normalize_question
+            return parse_deterministic_intent(normalize_question(inner_q), profile, df=df)
+
     # 1. Dataset description / overview / record meaning
     if any(p in lower for p in _DATASET_DESC_PATTERNS):
         return QueryPlan(analysis_type="dataset_description"), True

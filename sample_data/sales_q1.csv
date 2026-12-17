@@ -1,0 +1,7 @@
+order_date,region,product,revenue,units_sold
+2025-01-05,North,Laptop,12000,10
+2025-01-18,South,Monitor,4500,15
+2025-02-09,East,Laptop,9600,8
+2025-02-21,West,Tablet,5400,9
+2025-03-11,North,Monitor,6000,20
+2025-03-25,South,Keyboard,1800,30

@@ -7,6 +7,9 @@ import pandas as pd
 from pydantic import BaseModel, Field
 
 from app.models import ChartRequest, ChartResponse, DatasetProfile
+from app.nlp.code_generator import generate_equivalent_pandas_code
+from app.nlp.query_plan import QueryPlan, SortSpec
+from app.nlp.sql_builder import compile_plan_to_sql
 from app.services.analytics import (
     build_adaptive_dashboard,
     compute_correlation_matrix,
@@ -16,6 +19,7 @@ from app.services.analytics import (
 from app.services.anomaly import detect_iqr_anomalies
 from app.services.charts import ChartValidationError, generate_chart_data
 from app.services.cleaner import CleaningRequest, apply_cleaning_operations
+from app.services.comparator import compare_datasets_side_by_side
 from app.services.data_quality import evaluate_data_quality
 from app.services.insights import generate_dataset_insights
 
@@ -34,6 +38,7 @@ StepType = Literal[
     "export_report",
     "cleaning_preview",
     "compare_datasets",
+    "generate_code",
 ]
 
 ALLOWED_STEP_TYPES: set[str] = {
@@ -49,6 +54,7 @@ ALLOWED_STEP_TYPES: set[str] = {
     "export_report",
     "cleaning_preview",
     "compare_datasets",
+    "generate_code",
 }
 
 
@@ -119,21 +125,33 @@ PREBUILT_WORKFLOWS: list[dict[str, Any]] = [
     },
     {
         "workflow_id": "wf_executive",
-        "name": "Executive Report",
-        "description": "Collect KPIs, chart, insights, quality findings, and prepare HTML/PDF report export.",
+        "name": "Executive Report Studio",
+        "description": "Transform analytical findings into a professional PDF report with embedded charts.",
         "required_capabilities": ["any_dataset"],
         "steps": [
+            {"type": "profile_dataset", "config": {}},
             {"type": "calculate_kpis", "config": {}},
             {"type": "generate_chart", "config": {}},
             {"type": "check_quality", "config": {}},
+            {"type": "detect_anomalies", "config": {}},
             {"type": "generate_summary", "config": {}},
             {"type": "export_report", "config": {}},
         ],
     },
     {
+        "workflow_id": "wf_analysis_to_code",
+        "name": "Analysis to Code",
+        "description": "Turn analytical results into reproducible SQL and Python scripts with .sql and .py exports.",
+        "required_capabilities": ["any_dataset"],
+        "steps": [
+            {"type": "profile_dataset", "config": {}},
+            {"type": "generate_code", "config": {}},
+        ],
+    },
+    {
         "workflow_id": "wf_comparison",
-        "name": "Dataset Comparison",
-        "description": "Compare schema, row counts, and compatible metrics against a second authorized dataset.",
+        "name": "Multi-Dataset Intelligence",
+        "description": "Compare multiple datasets side-by-side and discover meaningful metric and quality differences.",
         "required_capabilities": ["two_datasets"],
         "steps": [
             {"type": "profile_dataset", "config": {}},
@@ -369,7 +387,7 @@ def execute_workflow_steps(
                 ins = generate_dataset_insights(df, profile)
                 step_rec["summary"] = f"Generated {len(ins.insights)} deterministic insight(s)."
                 for item in ins.insights[:4]:
-                    findings.append(f"{item.title}: {item.detail}")
+                    findings.append(f"{item.title}: {item.summary}")
 
             elif stype == "cleaning_preview":
                 _, summary = apply_cleaning_operations(
@@ -387,29 +405,51 @@ def execute_workflow_steps(
                 report_ready = True
                 step_rec["summary"] = f"Report data ready for {profile.filename} (downloadable HTML/print-PDF)."
 
+            elif stype == "generate_code":
+                step_rec["engine"] = "duckdb/pandas"
+                plan = QueryPlan(
+                    analysis_type="aggregation",
+                    metric=primary_metric,
+                    aggregation="sum" if primary_metric else "count",
+                    group_by=[primary_cat] if primary_cat else [],
+                    sort=SortSpec(field="aggregated_value", direction="desc") if primary_cat else None,
+                    limit=10 if primary_cat else None,
+                )
+                sql_str, params = compile_plan_to_sql(plan, profile)
+                py_str, _ = generate_equivalent_pandas_code(plan, profile)
+                step_rec["summary"] = f"Generated DuckDB SQL and equivalent Pandas script for {profile.filename}."
+                findings.append(f"SQL:\n{sql_str}\n\nPython (Pandas):\n{py_str or ''}")
+
             elif stype == "compare_datasets":
                 if secondary_df is None or secondary_profile is None:
                     step_rec["status"] = "failed"
-                    step_rec["error"] = "Dataset Comparison requires selecting a second authorized dataset."
+                    step_rec["error"] = "Multi-Dataset Intelligence requires selecting a second authorized dataset."
                     step_rec["summary"] = step_rec["error"]
                     overall_status = "failed"
                 else:
-                    shared_cols = sorted(set(df.columns) & set(secondary_df.columns))
-                    step_rec["summary"] = (
-                        f"Compared {profile.filename} ({profile.row_count:,} rows) vs "
-                        f"{secondary_profile.filename} ({secondary_profile.row_count:,} rows); "
-                        f"{len(shared_cols)} shared column(s)."
-                    )
-                    tables.append({
-                        "title": "Dataset Comparison Summary",
-                        "columns": ["metric", profile.filename, secondary_profile.filename],
-                        "rows": [
-                            {"metric": "Rows", profile.filename: profile.row_count, secondary_profile.filename: secondary_profile.row_count},
-                            {"metric": "Columns", profile.filename: profile.column_count, secondary_profile.filename: secondary_profile.column_count},
-                            {"metric": "Shared Columns", profile.filename: len(shared_cols), secondary_profile.filename: len(shared_cols)},
-                        ],
-                    })
-                    findings.append(step_rec["summary"])
+                    cmp_res = compare_datasets_side_by_side(df, profile, secondary_df, secondary_profile)
+                    step_rec["summary"] = cmp_res["summary"]
+                    if cmp_res["metric_comparisons"]:
+                        tables.append({
+                            "title": f"Compatible Metric Comparison ({profile.filename} vs {secondary_profile.filename})",
+                            "columns": ["metric", "sum_a", "sum_b", "pct_diff_sum", "mean_a", "mean_b"],
+                            "rows": cmp_res["metric_comparisons"][:10],
+                        })
+                    if cmp_res["category_chart"]:
+                        charts.append(
+                            ChartResponse(
+                                dataset_id=profile.dataset_id,
+                                chart_type="bar",
+                                title=f"{cmp_res['primary_metric']} by {cmp_res['category_column']} ({secondary_profile.filename})",
+                                x_label=cmp_res["category_column"],
+                                y_label=cmp_res["primary_metric"],
+                                aggregation="sum",
+                                data=[{"x": pt["category"], "y": pt["value_b"]} for pt in cmp_res["category_chart"]],
+                                total_points=len(cmp_res["category_chart"]),
+                                sampled_or_truncated=False,
+                            )
+                        )
+                    findings.append(cmp_res["summary"])
 
         except (ChartValidationError, ValueError, Exception) as exc:
             step_rec["status"] = "failed"

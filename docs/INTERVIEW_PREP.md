@@ -758,3 +758,23 @@ flowchart LR
 - **Why We Never Execute Arbitrary Python (`eval`/`exec`):** Executing LLM-generated Python directly risks arbitrary file deletion, credential theft, and infinite loops. Instead, QUERYON executes validated `QueryPlan`s and emits read-only equivalent Pandas code for transparency.
 - **Deterministic Workflows vs Agentic Workflows:** Deterministic workflows (`Workflow Studio`) run an explicit ordered list of approved steps (`0` LLM calls); agentic workflows (`Deep` mode) let the planner choose bounded tools dynamically.
 - **Error Handling & Cost Optimization:** If a dataset has no date column, `time_trend` is honestly marked `skipped`; if a step fails, dependent steps stop and the exact error is recorded. Profiling, quality checks, IQR anomalies, SQL/Python generation, and prebuilt workflows all run with `0` external LLM calls.
+
+
+---
+
+# Final Assignment Completion — Code Generation, Multi-Dataset Intelligence & PDF Reporting
+
+## 1. Key Technologies & Functions
+
+| Feature | Library / Technology | Actual Function / File | How it works | Why we use it |
+|---|---|---|---|---|
+| **Conversational CodeGen** | `FastAPI` + Python templates | `context_resolver.py`, `intent_parser.py`, `code_generator.py` | Detects follow-up or standalone SQL/Pandas code requests, retrieves or builds a validated `QueryPlan`, and returns executed SQL + equivalent Pandas code. | Reproducibility inside chat without an unsafe `exec()` sandbox. |
+| **Multi-CSV Comparison** | `Pandas` | `compare_datasets_side_by_side()` (`comparator.py`), `POST /api/datasets/compare` | Aligns shared non-ID numeric columns, computes sum/mean/% differences, quality/anomaly deltas, and comparative category/trend series. | Compares datasets cleanly without conflating comparison with SQL joins. |
+| **Validated Dataset Joins** | `DuckDB` + `Pandas` | `join_dataframes()` (`joiner.py`), `POST /api/datasets/join` | Validates join key compatibility, executes `INNER`/`LEFT` joins on a new dataset copy, and reports unmatched rows & row multiplication warnings. | Preserves original uploaded CSVs while enabling relational analysis. |
+| **Professional PDF Reports** | `ReportLab` + `Matplotlib` | `generate_pdf_report()` (`pdf_reporter.py`), `GET /api/datasets/{id}/report.pdf` | Renders Matplotlib (`Agg`) PNG bar/line charts and compiles KPI, numeric summary, data quality, IQR anomaly, and SQL appendix tables into a paged PDF. | Generates genuine, portable `.pdf` deliverables instead of HTML print workarounds. |
+
+## 2. Interview Q&As (Simple English)
+
+1. **Difference between generated code and executed code:** DuckDB executes parameterized `SELECT` SQL (`compile_plan_to_sql`); the Python code shown is deterministically generated from the same validated `QueryPlan` and labeled *"Equivalent Python code — generated for reproducibility"*.
+2. **Difference between dataset comparison and dataset joining:** **Comparison** (`comparator.py`) evaluates two datasets side-by-side (rows, missingness, metric totals/averages, % change). **Joining** (`joiner.py`) merges rows horizontally on a shared key (`customer_id`) via `INNER JOIN` or `LEFT JOIN` to create a new combined table.
+3. **How PDF reports embed charts:** `pdf_reporter.py` uses `matplotlib` with the headless `Agg` backend to render high-DPI PNGs in memory (`io.BytesIO`), then embeds them into `ReportLab` `SimpleDocTemplate` flowables alongside styled tables and page numbers.

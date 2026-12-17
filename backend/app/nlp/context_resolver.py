@@ -151,15 +151,38 @@ def resolve_follow_up(
             True,
         )
 
-    # 1. "Generate SQL for that/this analysis"
-    if "generate sql" in lower or "show sql" in lower or "sql for" in lower:
-        if ctx.last_plan is not None:
-            return ctx.last_plan.model_copy(deep=True), True
-        if has_pronoun or "that" in lower or "this" in lower:
+    # 1. Conversational SQL / Python / Pandas code generation for previous analysis
+    is_followup_code_req = any(
+        k in lower
+        for k in (
+            "generate sql",
+            "show sql",
+            "show me the sql",
+            "sql query",
+            "sql for this",
+            "sql for that",
+            "sql for the previous",
+            "using sql",
+            "python code",
+            "pandas code",
+            "python version",
+            "into python",
+            "both sql and pandas",
+            "reproducible script",
+            "code for this",
+            "code for that",
+            "code for the previous",
+        )
+    )
+    if is_followup_code_req:
+        # Only intercept as follow-up if referencing previous/this/that/current or no new metric/group clause
+        if has_pronoun or any(w in lower for w in ("this", "previous", "current", "the sql", "python version", "both sql")):
+            if ctx.last_plan is not None:
+                return ctx.last_plan.model_copy(deep=True), True
             return (
                 QueryPlan(
                     analysis_type="clarification",
-                    clarification_message="There is no previous query in this dataset conversation yet. Ask a calculation question first.",
+                    clarification_message="There is no previous query in this dataset conversation yet. Ask a calculation question first, or specify what to compute (e.g. 'Generate SQL for average revenue by region').",
                 ),
                 True,
             )

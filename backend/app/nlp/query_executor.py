@@ -318,6 +318,34 @@ def execute_query_plan(
             execution_ms=elapsed_ms,
         )
 
+    if plan.analysis_type == "pdf_report":
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+        return QueryResponse(
+            dataset_id=profile.dataset_id,
+            filename=profile.filename,
+            question=question,
+            route="deterministic",
+            mode=mode,  # type: ignore[arg-type]
+            scope=scope,
+            answer=(
+                f"Prepared the executive PDF report for {profile.filename} "
+                f"({profile.row_count:,} rows × {profile.column_count} columns, scope: {scope}). "
+                "Use the Download PDF Report button below to save it."
+            ),
+            analytical_method="ReportLab + Matplotlib PDF Generator",
+            provenance={
+                "source_dataset": profile.filename,
+                "scope": scope,
+                "pdf_report_ready": True,
+                "route": route,
+                "mode": mode,
+                "execution_ms": elapsed_ms,
+            },
+            llm_called=False,
+            tokens_used=0,
+            execution_ms=elapsed_ms,
+        )
+
     if plan.analysis_type == "out_of_scope":
         elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
         return QueryResponse(

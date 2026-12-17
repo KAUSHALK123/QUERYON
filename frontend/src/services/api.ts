@@ -294,8 +294,11 @@ export async function getCorrelation(datasetId: string): Promise<CorrelationResp
 }
 
 export async function downloadHtmlReport(datasetId: string, filename: string): Promise<void> {
+  const headers: Record<string, string> = { 'X-Session-ID': getSessionId() };
+  const tok = authTokenProvider ? authTokenProvider() : null;
+  if (tok) headers.Authorization = `Bearer ${tok}`;
   const res = await fetch(`${API_BASE}/api/datasets/${encodeURIComponent(datasetId)}/report`, {
-    headers: { 'X-Session-ID': getSessionId() },
+    headers,
   });
   if (!res.ok) throw new Error('Failed to generate HTML report.');
   const html = await res.text();
@@ -306,6 +309,31 @@ export async function downloadHtmlReport(datasetId: string, filename: string): P
   a.download = `${filename.replace(/\.csv$/i, '')}_report.html`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+export async function downloadPdfReport(datasetId: string, filename: string): Promise<void> {
+  const headers: Record<string, string> = { 'X-Session-ID': getSessionId() };
+  const tok = authTokenProvider ? authTokenProvider() : null;
+  if (tok) headers.Authorization = `Bearer ${tok}`;
+  const res = await fetch(`${API_BASE}/api/datasets/${encodeURIComponent(datasetId)}/report.pdf`, {
+    headers,
+  });
+  if (!res.ok) throw new Error('Failed to generate PDF report.');
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${filename.replace(/\.csv$/i, '')}_report.pdf`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export async function compareDatasets(datasetAId: string, datasetBId: string): Promise<Record<string, unknown>> {
+  return apiFetch('/api/datasets/compare', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ dataset_a_id: datasetAId, dataset_b_id: datasetBId }),
+  });
 }
 
 export async function joinDatasets(payload: {

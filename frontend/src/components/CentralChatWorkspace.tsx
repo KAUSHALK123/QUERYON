@@ -36,7 +36,7 @@ import {
 } from 'recharts';
 import {
   clearDatasetConversation,
-  downloadHtmlReport,
+  downloadPdfReport,
   getDatasetConversation,
   listWorkflows,
   queryDataset,
@@ -290,12 +290,16 @@ export function CentralChatWorkspace({
         selected_columns: selectedColumns,
         chart_context: chartContext,
       });
+      const turnId = `turn_${turns.length * 2}`;
       const nextTurn: ChatTurn = {
-        id: `turn_${turns.length * 2}`,
+        id: turnId,
         question: cleanQ,
         mode,
         response: resp,
       };
+      if (/\b(sql|python|pandas|code|script)\b/i.test(cleanQ)) {
+        setOpenCodeIds((prev) => ({ ...prev, [turnId]: true }));
+      }
       setTurns((prev) => {
         const updated = [...prev, nextTurn];
         onTurnsChange(updated);
@@ -556,6 +560,19 @@ export function CentralChatWorkspace({
                         {r.answer}
                       </p>
 
+                      {Boolean(r.provenance?.pdf_report_ready) && (
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => void downloadPdfReport(dataset.dataset_id, dataset.filename)}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-[#202020] text-[#D2F45C] hover:opacity-90 transition"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            Download PDF Report
+                          </button>
+                        </div>
+                      )}
+
                       {r.chart && <InlineChart chart={r.chart} />}
 
                       {r.rows && r.rows.length > 0 && r.columns && r.columns.length > 0 && (
@@ -697,8 +714,8 @@ export function CentralChatWorkspace({
                   ? [{ label: 'Clean / join data', fn: () => onNavigateView('quality') }]
                   : []),
                 {
-                  label: 'Generate report',
-                  fn: () => void downloadHtmlReport(dataset.dataset_id, dataset.filename),
+                  label: 'Generate PDF report',
+                  fn: () => void downloadPdfReport(dataset.dataset_id, dataset.filename),
                 },
               ].map((item) => (
                 <button
