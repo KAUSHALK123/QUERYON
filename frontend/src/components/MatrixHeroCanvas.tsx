@@ -31,6 +31,7 @@ export function MatrixHeroCanvas({ containerRef }: MatrixHeroCanvasProps) {
     let rafId: number | null = null;
     let width = 0;
     let height = 0;
+    const waves: { x: number; y: number; start: number }[] = [];
 
     const drawStatic = () => {
       ctx.clearRect(0, 0, width, height);
@@ -65,10 +66,21 @@ export function MatrixHeroCanvas({ containerRef }: MatrixHeroCanvasProps) {
       }
     };
 
-    const renderFrame = () => {
+    const renderFrame = (now: number) => {
       rafId = null;
       ctx.clearRect(0, 0, width, height);
       let needsNext = false;
+
+      // Prune finished click ripple waves
+      const maxWaveR = Math.hypot(width, height) + 80;
+      for (let i = waves.length - 1; i >= 0; i--) {
+        const ageSec = (now - waves[i].start) / 1000;
+        if (ageSec * 700 > maxWaveR) {
+          waves.splice(i, 1);
+        }
+      }
+      const hasWaves = waves.length > 0;
+      if (hasWaves) needsNext = true;
 
       for (let r = 0; r < rows; r++) {
         const cy = r * PITCH + TILE_SIZE * 0.5;
@@ -85,6 +97,19 @@ export function MatrixHeroCanvas({ containerRef }: MatrixHeroCanvasProps) {
             const dist = Math.sqrt(distSq);
             const t = 1 - dist / RADIUS;
             target = t * Math.PI;
+          }
+
+          if (hasWaves) {
+            for (let w = 0; w < waves.length; w++) {
+              const wv = waves[w];
+              const waveR = ((now - wv.start) / 1000) * 700;
+              const wDist = Math.hypot(cx - wv.x, cy - wv.y);
+              const band = Math.abs(wDist - waveR);
+              if (band < 70) {
+                const waveStrength = (1 - band / 70) * Math.PI;
+                if (waveStrength > target) target = waveStrength;
+              }
+            }
           }
 
           let angle = angles[idx];
@@ -157,15 +182,28 @@ export function MatrixHeroCanvas({ containerRef }: MatrixHeroCanvasProps) {
       if (!prefersReduced && !isTouch) scheduleFrame();
     };
 
+    const handleClick = (e: MouseEvent) => {
+      if (prefersReduced) return;
+      const rect = container.getBoundingClientRect();
+      waves.push({
+        x: e.clientX - rect.left,
+        y: e.clientY - rect.top,
+        start: performance.now(),
+      });
+      scheduleFrame();
+    };
+
     resize();
     window.addEventListener('resize', resize);
     container.addEventListener('mousemove', handleMouseMove);
     container.addEventListener('mouseleave', handleMouseLeave);
+    container.addEventListener('click', handleClick);
 
     return () => {
       window.removeEventListener('resize', resize);
       container.removeEventListener('mousemove', handleMouseMove);
       container.removeEventListener('mouseleave', handleMouseLeave);
+      container.removeEventListener('click', handleClick);
       if (rafId !== null) cancelAnimationFrame(rafId);
     };
   }, [containerRef, prefersReduced]);

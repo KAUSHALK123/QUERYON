@@ -313,8 +313,8 @@ export function WorkspacePage() {
   }
 
   return (
-    <div className="h-screen w-screen overflow-hidden bg-[var(--app-bg)] p-1.5 sm:p-2.5 flex">
-      <div className="flex-1 flex min-w-0 min-h-0 rounded-[24px] sm:rounded-[28px] overflow-hidden border border-[var(--border-subtle)] bg-[var(--sidebar-bg)] shadow-[var(--glass-shadow)]">
+    <div className="h-screen w-screen overflow-hidden bg-[var(--sidebar-bg)] flex">
+      <div className="flex-1 flex min-w-0 min-h-0 overflow-hidden bg-[var(--sidebar-bg)]">
         {/* LEFT SIDEBAR: Branding, New analysis, Expandable Conversation Tree, Resources & Account */}
         {leftOpen && (
           <aside className="w-[245px] lg:w-[260px] shrink-0 bg-[var(--sidebar-bg)] text-[var(--sidebar-text)] flex flex-col h-full">
