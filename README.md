@@ -60,6 +60,10 @@ flowchart LR
 
 ## Setup & Run Instructions (Windows PowerShell / D: Drive Isolated)
 
+### Quick Launch (Recommended after setup)
+Double-click `run.bat` or run `.\run.bat` from the project root to start both the FastAPI backend (`127.0.0.1:8000`) and Vite frontend (`127.0.0.1:5173`) with `env.ps1` `D:` drive isolation and open the app automatically.
+
+### Manual Setup & Run
 1. **Configure D: drive environment isolation** (required before any install or run command):
    ```powershell
    . .\env.ps1
