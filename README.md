@@ -1,5 +1,7 @@
 # QUERYON — AI-Powered Data Analyst
 
+**Live App:** [https://queryon.vercel.app](https://queryon.vercel.app) · **API Health:** [https://queryon-api.onrender.com/api/health](https://queryon-api.onrender.com/api/health)
+
 **Ask. Analyze. Understand.**  
 QUERYON is a hybrid-NLP CSV data analytics platform where **the LLM interprets questions and explains results, while DuckDB and Pandas execute every calculation deterministically** — never inventing numbers or running arbitrary generated Python.
 
