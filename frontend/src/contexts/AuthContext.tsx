@@ -145,6 +145,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     syncToken(null);
     setSession(null);
     setUser(null);
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i += 1) {
+        const key = window.localStorage.key(i);
+        if (key && (key === 'queryon_session_id' || key.startsWith('queryon_workspace_charts_'))) {
+          keysToRemove.push(key);
+        }
+      }
+      keysToRemove.forEach((k) => window.localStorage.removeItem(k));
+    } catch {
+      // Ignore storage cleanup errors
+    }
   };
 
   const resetPassword = async (email: string) => {

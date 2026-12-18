@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   ChevronDown,
   ChevronRight,
@@ -17,9 +17,11 @@ import {
   Pin,
   Plus,
   Search,
+  Settings,
   Shield,
   Sun,
   Trash2,
+  User,
   Workflow,
 } from 'lucide-react';
 import { AnalyticsOverview } from '../components/AnalyticsOverview';
@@ -86,7 +88,9 @@ function getDateBucketLabel(iso: string): 'Today' | 'Yesterday' | 'Earlier' {
 
 export function WorkspacePage() {
   const { user, signOut } = useAuth();
+  const navigate = useNavigate();
   const canWrite = user?.role !== 'viewer';
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [centerView, setCenterView] = useState<CenterView>('chat');
@@ -114,6 +118,7 @@ export function WorkspacePage() {
   const [selectedRowIds, setSelectedRowIds] = useState<number[]>([]);
   const [selectedColumns, setSelectedColumns] = useState<string[]>([]);
   const [chartContext, setChartContext] = useState<ChartContext | null>(null);
+  const [studioChartsQueue, setStudioChartsQueue] = useState<ChartResponse[] | null>(null);
   const [queuedQuestion, setQueuedQuestion] = useState<string | null>(null);
   const [chatTurns, setChatTurns] = useState<ChatTurn[]>([]);
   const [externalRightTurn, setExternalRightTurn] = useState<ChatTurn | null>(null);
@@ -124,6 +129,24 @@ export function WorkspacePage() {
   const [loadingAnalytics, setLoadingAnalytics] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+
+  const handleSignOut = async () => {
+    setAccountMenuOpen(false);
+    await signOut();
+    setDatasets([]);
+    setChats([]);
+    setPins([]);
+    setActiveDatasetId(null);
+    setDashboard(null);
+    setQuality(null);
+    setAnomalies(null);
+    setInsights(null);
+    setIntelligence(null);
+    setCorrelation(null);
+    setLatestResponse(null);
+    setChatTurns([]);
+    navigate('/', { replace: true });
+  };
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -573,7 +596,7 @@ export function WorkspacePage() {
             </div>
 
             {/* Bottom Account, Settings & Logout */}
-            <div className="p-3 border-t border-white/10 space-y-2 text-xs">
+            <div className="p-3 border-t border-white/10 space-y-2 text-xs relative">
               {usage && (
                 <div className="flex items-center justify-between px-2 py-1 rounded-lg bg-white/5 text-[11px] text-white/70">
                   <span>LLM-free rate</span>
@@ -583,18 +606,75 @@ export function WorkspacePage() {
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-2 px-1">
-                <div className="min-w-0">
-                  <div className="font-bold text-white truncate">{user?.name || 'Analyst'}</div>
-                  <div className="text-[10px] text-white/50 uppercase tracking-wider">
-                    {user?.role || 'analyst'}
+              {accountMenuOpen && (
+                <div className="absolute bottom-full left-3 right-3 mb-2 rounded-xl bg-[#272727] border border-white/15 shadow-2xl p-2 space-y-1 z-30">
+                  <div className="px-2 py-1.5 border-b border-white/10">
+                    <div className="font-bold text-white truncate">{user?.name || 'Analyst'}</div>
+                    {user?.email && (
+                      <div className="text-[11px] text-white/60 truncate">{user.email}</div>
+                    )}
+                    <div className="text-[10px] text-[#D2F45C] uppercase tracking-wider mt-0.5">
+                      Role: {user?.role || 'analyst'}
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTheme((t) => (t === 'light' ? 'dark' : 'light'));
+                    }}
+                    className="w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-[11px] text-white/80 hover:bg-white/10 hover:text-white"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Settings className="w-3.5 h-3.5" />
+                      Theme ({theme === 'light' ? 'Light' : 'Dark'})
+                    </span>
+                    {theme === 'light' ? <Moon className="w-3 h-3" /> : <Sun className="w-3 h-3" />}
+                  </button>
+                  {user?.role === 'admin' && user.auth_mode === 'jwt' && (
+                    <Link
+                      to="/admin"
+                      onClick={() => setAccountMenuOpen(false)}
+                      className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold text-[#D2F45C] hover:bg-white/10"
+                    >
+                      <Shield className="w-3.5 h-3.5" />
+                      Admin Console
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleSignOut()}
+                    className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-[11px] font-semibold text-rose-300 hover:bg-rose-500/20 hover:text-rose-200"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    Sign out
+                  </button>
                 </div>
+              )}
+
+              <div className="flex items-center justify-between gap-2 px-1">
+                <button
+                  type="button"
+                  onClick={() => setAccountMenuOpen((o) => !o)}
+                  aria-expanded={accountMenuOpen}
+                  aria-label="Account menu"
+                  className="flex-1 min-w-0 flex items-center gap-2 text-left rounded-lg px-1.5 py-1 hover:bg-white/10 transition"
+                >
+                  <div className="w-6 h-6 rounded-full bg-[#D2F45C]/20 text-[#D2F45C] flex items-center justify-center shrink-0">
+                    <User className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="font-bold text-white truncate">{user?.name || 'Analyst'}</div>
+                    <div className="text-[10px] text-white/50 uppercase tracking-wider truncate">
+                      {user?.role || 'analyst'}
+                    </div>
+                  </div>
+                  <ChevronDown className="w-3.5 h-3.5 text-white/50 shrink-0" />
+                </button>
                 <button
                   type="button"
                   onClick={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
                   title="Settings: Toggle light/dark theme"
-                  className="p-1.5 rounded-lg bg-white/5 text-white/75 hover:text-white"
+                  className="p-1.5 rounded-lg bg-white/5 text-white/75 hover:text-white shrink-0"
                 >
                   {theme === 'light' ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5" />}
                 </button>
@@ -612,11 +692,11 @@ export function WorkspacePage() {
                 )}
                 <button
                   type="button"
-                  onClick={() => void signOut()}
+                  onClick={() => void handleSignOut()}
                   className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-white/5 py-1.5 text-[11px] font-semibold text-white/75 hover:bg-white/10 hover:text-white"
                 >
                   <LogOut className="w-3 h-3" />
-                  Logout
+                  Sign out
                 </button>
               </div>
             </div>
@@ -746,6 +826,11 @@ export function WorkspacePage() {
                     y_column: chart.y_label,
                     data: chart.data,
                   });
+                  setStudioChartsQueue([chart]);
+                  setCenterView('charts');
+                }}
+                onOpenChartsInStudio={(chartList) => {
+                  setStudioChartsQueue(chartList);
                   setCenterView('charts');
                 }}
                 onPinChart={(title, chart) => void handlePinFromChat(title, chart)}
@@ -789,6 +874,10 @@ export function WorkspacePage() {
               <div className="h-full overflow-y-auto p-6">
                 <ChartStudio
                   profile={activeProfile}
+                  datasets={datasets}
+                  userId={user?.email || user?.name}
+                  initialStudioCharts={studioChartsQueue}
+                  onConsumeInitialCharts={() => setStudioChartsQueue(null)}
                   sharedFilter={sharedFilter}
                   onApplySharedFilter={(flt) => {
                     setSharedFilter(flt);

@@ -7,7 +7,7 @@ import { QueryonLogo } from '../components/QueryonLogo';
 import { useAuth } from '../contexts/AuthContext';
 
 export function LandingPage() {
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
   const prefersReduced = useReducedMotion();
   const heroRef = useRef<HTMLDivElement>(null);
 
@@ -60,12 +60,21 @@ export function LandingPage() {
 
             <div className="flex items-center gap-2.5">
               {user ? (
-                <Link
-                  to="/app"
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-[#D2F45C] text-[#202020] hover:brightness-95 transition"
-                >
-                  Open workspace
-                </Link>
+                <div className="flex items-center gap-2">
+                  <Link
+                    to="/app"
+                    className="px-4 py-2 rounded-xl text-xs font-bold bg-[#D2F45C] text-[#202020] hover:brightness-95 transition"
+                  >
+                    Open workspace
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => void signOut()}
+                    className="px-3.5 py-2 rounded-xl text-xs font-semibold text-white/80 hover:text-white border border-white/15 bg-white/5 hover:bg-white/10 transition cursor-pointer"
+                  >
+                    Sign out
+                  </button>
+                </div>
               ) : (
                 <>
                   <Link
