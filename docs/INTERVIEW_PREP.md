@@ -778,3 +778,21 @@ flowchart LR
 1. **Difference between generated code and executed code:** DuckDB executes parameterized `SELECT` SQL (`compile_plan_to_sql`); the Python code shown is deterministically generated from the same validated `QueryPlan` and labeled *"Equivalent Python code — generated for reproducibility"*.
 2. **Difference between dataset comparison and dataset joining:** **Comparison** (`comparator.py`) evaluates two datasets side-by-side (rows, missingness, metric totals/averages, % change). **Joining** (`joiner.py`) merges rows horizontally on a shared key (`customer_id`) via `INNER JOIN` or `LEFT JOIN` to create a new combined table.
 3. **How PDF reports embed charts:** `pdf_reporter.py` uses `matplotlib` with the headless `Agg` backend to render high-DPI PNGs in memory (`io.BytesIO`), then embeds them into `ReportLab` `SimpleDocTemplate` flowables alongside styled tables and page numbers.
+
+---
+
+# Multi-Chart Workspace, Chart Comparison & Custom PDF Integration
+
+## 1. Key Technologies & Functions
+
+| Feature | Library / Technology | Actual Function / File | How it works | Why we use it |
+|---|---|---|---|---|
+| **Multi-Chart Studio** | `React` + `Recharts` + `localStorage` | `ChartStudio.tsx` (`StudioChartItem`) | Manages an array of independent chart configurations, each fetching from `POST /api/datasets/{id}/chart` with its own dataset, type, drag-and-drop/dropdown axes, aggregation, and filter. | Users can explore multiple views side-by-side without one chart overwriting another. |
+| **Multi-Chart NL Queries** | `FastAPI` + `DuckDB` | `intent_parser.py` (`multi_chart`), `query_executor.py` | Detects multi-chart prompts (`"pie chart and bar chart"`, `"three charts"`) and builds up to 3 validated `ChartResponse` objects returned in `QueryResponse.charts`. | Delivers multi-chart analysis in one turn without extra LLM calls. |
+| **Chart Comparison** | `Python` (`chart_comparator.py`) | `compare_charts()` (`POST /api/datasets/compare-charts`) | Checks chart type & aggregation compatibility, computes per-chart min/max/sum/avg, and calculates overlapping category/period `abs_diff` and `pct_diff`. | Compares underlying calculated numbers instead of guessing from images. |
+| **Custom & Stats-Only PDFs** | `ReportLab` + `Matplotlib` | `generate_pdf_report()` (`POST /api/datasets/{id}/report.pdf`) | Renders Bar, Line, Pie, and Scatter PNGs from selected workspace charts, embeds `comparison_result` tables, or omits charts when `include_charts=False`. | Supports single-chart, multi-chart, comparison, and executive-stats-only PDFs. |
+
+## 2. Interview Q&As (Simple English)
+
+1. **How do you prevent comparing incompatible charts?** `compare_charts()` checks chart types (e.g., rejecting `scatter` vs `bar`) and aggregation methods (`sum` vs `avg`). If incompatible, it returns `compatible: false` with a clear explanation instead of misleading math.
+2. **How are multiple charts kept independent in Chart Studio?** Each chart card stores its own `{ datasetId, chartType, xColumn, yColumn, aggregation, filterColumn, filterValue }` object keyed by a unique `id`, and only invalidates/refetches its own `chartData` when edited.

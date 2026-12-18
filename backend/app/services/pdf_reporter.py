@@ -76,6 +76,34 @@ def _render_line_png(labels: list[str], values: list[float], title: str, y_label
     return buf.getvalue()
 
 
+def _render_pie_png(labels: list[str], values: list[float], title: str) -> bytes:
+    fig, ax = plt.subplots(figsize=(5.8, 2.8), dpi=160)
+    pie_colors = [_CHART_PALETTE[i % len(_CHART_PALETTE)] for i in range(len(labels))]
+    ax.pie(values, labels=[l[:12] for l in labels], colors=pie_colors, autopct="%1.1f%%", textprops={"fontsize": 7.5})
+    ax.set_title(title, fontsize=10, fontweight="bold", color="#202020", pad=8)
+    fig.tight_layout()
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png")
+    plt.close(fig)
+    return buf.getvalue()
+
+
+def _render_scatter_png(xs: list[float], ys: list[float], title: str, x_label: str, y_label: str) -> bytes:
+    fig, ax = plt.subplots(figsize=(6.4, 2.6), dpi=160)
+    ax.scatter(xs, ys, color="#6574D8", alpha=0.75, s=18, edgecolors="#202020", linewidths=0.3)
+    ax.set_xlabel(x_label, fontsize=8)
+    ax.set_ylabel(y_label, fontsize=8)
+    ax.set_title(title, fontsize=10, fontweight="bold", color="#202020", pad=8)
+    ax.grid(True, linestyle="--", alpha=0.35)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    fig.tight_layout()
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png")
+    plt.close(fig)
+    return buf.getvalue()
+
+
 def _page_chrome(canvas, doc) -> None:
     canvas.saveState()
     canvas.setFont("Helvetica-Bold", 8)
@@ -93,9 +121,12 @@ def generate_pdf_report(
     *,
     report_title: Optional[str] = None,
     scope: str = "entire",
+    include_charts: bool = True,
     include_quality: bool = True,
     include_anomalies: bool = True,
     executed_sql: Optional[str] = None,
+    custom_charts: Optional[list[dict]] = None,
+    comparison_result: Optional[dict] = None,
 ) -> bytes:
     """Build a genuine ReportLab PDF report with embedded Matplotlib charts."""
     dash = build_adaptive_dashboard(df, profile)
@@ -193,66 +224,129 @@ def generate_pdf_report(
         story.append(num_tbl)
 
     # 3. Embedded Visualizations (Matplotlib PNGs)
-    num_ranked = rank_numeric_metrics(profile)
-    cat_ranked = rank_categorical_dimensions(profile)
-    primary_metric = num_ranked[0] if num_ranked else None
-    primary_cat = cat_ranked[0] if cat_ranked else None
+    if include_charts:
+        if custom_charts:
+            story.append(Paragraph("3. Workspace Visualizations", h2_style))
+            for ch in custom_charts:
+                pts = ch.get("data") or []
+                if not pts:
+                    continue
+                ctype = str(ch.get("chart_type") or "bar")
+                ctitle = str(ch.get("title") or "Chart")
+                ylabel = str(ch.get("y_label") or ch.get("y_column") or "Value")
+                xlabel = str(ch.get("x_label") or ch.get("x_column") or "X")
+                if ctype == "pie":
+                    pos_pts = [p for p in pts if isinstance(p.get("y"), (int, float)) and float(p["y"]) >= 0]
+                    if pos_pts:
+                        png = _render_pie_png([str(p["x"]) for p in pos_pts[:10]], [float(p["y"]) for p in pos_pts[:10]], ctitle)
+                        story.append(Image(io.BytesIO(png), width=5.6 * inch, height=2.7 * inch))
+                        story.append(Spacer(1, 8))
+                elif ctype == "line":
+                    png = _render_line_png([str(p["x"]) for p in pts], [float(p["y"]) for p in pts], ctitle, ylabel)
+                    story.append(Image(io.BytesIO(png), width=6.6 * inch, height=2.65 * inch))
+                    story.append(Spacer(1, 8))
+                elif ctype == "scatter":
+                    num_pts = [p for p in pts if isinstance(p.get("x"), (int, float)) and isinstance(p.get("y"), (int, float))]
+                    if num_pts:
+                        png = _render_scatter_png([float(p["x"]) for p in num_pts], [float(p["y"]) for p in num_pts], ctitle, xlabel, ylabel)
+                        story.append(Image(io.BytesIO(png), width=6.6 * inch, height=2.65 * inch))
+                        story.append(Spacer(1, 8))
+                else:
+                    png = _render_bar_png([str(p["x"]) for p in pts], [float(p["y"]) for p in pts], ctitle, ylabel)
+                    story.append(Image(io.BytesIO(png), width=6.6 * inch, height=2.85 * inch))
+                    story.append(Spacer(1, 8))
+        else:
+            num_ranked = rank_numeric_metrics(profile)
+            cat_ranked = rank_categorical_dimensions(profile)
+            primary_metric = num_ranked[0] if num_ranked else None
+            primary_cat = cat_ranked[0] if cat_ranked else None
 
-    charts_added = 0
-    if primary_cat:
-        try:
-            bar_ch = generate_chart_data(
-                df,
-                profile,
-                ChartRequest(
-                    chart_type="bar",
-                    x_column=primary_cat,
-                    y_column=primary_metric,
-                    aggregation="sum" if primary_metric else "count",
-                    limit=10,
-                ),
-            )
-            if bar_ch.data:
-                if charts_added == 0:
-                    story.append(Paragraph("3. Visualizations", h2_style))
-                png = _render_bar_png(
-                    [str(d["x"]) for d in bar_ch.data],
-                    [float(d["y"]) for d in bar_ch.data],
-                    bar_ch.title,
-                    bar_ch.y_label,
-                )
-                story.append(Image(io.BytesIO(png), width=6.6 * inch, height=2.85 * inch))
-                story.append(Spacer(1, 8))
-                charts_added += 1
-        except ChartValidationError:
-            pass
+            charts_added = 0
+            if primary_cat:
+                try:
+                    bar_ch = generate_chart_data(
+                        df,
+                        profile,
+                        ChartRequest(
+                            chart_type="bar",
+                            x_column=primary_cat,
+                            y_column=primary_metric,
+                            aggregation="sum" if primary_metric else "count",
+                            limit=10,
+                        ),
+                    )
+                    if bar_ch.data:
+                        if charts_added == 0:
+                            story.append(Paragraph("3. Visualizations", h2_style))
+                        png = _render_bar_png(
+                            [str(d["x"]) for d in bar_ch.data],
+                            [float(d["y"]) for d in bar_ch.data],
+                            bar_ch.title,
+                            bar_ch.y_label,
+                        )
+                        story.append(Image(io.BytesIO(png), width=6.6 * inch, height=2.85 * inch))
+                        story.append(Spacer(1, 8))
+                        charts_added += 1
+                except ChartValidationError:
+                    pass
 
-    if profile.datetime_columns:
-        try:
-            line_ch = generate_chart_data(
-                df,
-                profile,
-                ChartRequest(
-                    chart_type="line",
-                    x_column=profile.datetime_columns[0],
-                    y_column=primary_metric,
-                    aggregation="sum" if primary_metric else "count",
-                    limit=24,
-                ),
-            )
-            if len(line_ch.data) >= 2:
-                if charts_added == 0:
-                    story.append(Paragraph("3. Visualizations", h2_style))
-                png = _render_line_png(
-                    [str(d["x"]) for d in line_ch.data],
-                    [float(d["y"]) for d in line_ch.data],
-                    line_ch.title,
-                    line_ch.y_label,
+            if profile.datetime_columns:
+                try:
+                    line_ch = generate_chart_data(
+                        df,
+                        profile,
+                        ChartRequest(
+                            chart_type="line",
+                            x_column=profile.datetime_columns[0],
+                            y_column=primary_metric,
+                            aggregation="sum" if primary_metric else "count",
+                            limit=24,
+                        ),
+                    )
+                    if len(line_ch.data) >= 2:
+                        if charts_added == 0:
+                            story.append(Paragraph("3. Visualizations", h2_style))
+                        png = _render_line_png(
+                            [str(d["x"]) for d in line_ch.data],
+                            [float(d["y"]) for d in line_ch.data],
+                            line_ch.title,
+                            line_ch.y_label,
+                        )
+                        story.append(Image(io.BytesIO(png), width=6.6 * inch, height=2.65 * inch))
+                        story.append(Spacer(1, 8))
+                except ChartValidationError:
+                    pass
+
+    if comparison_result and comparison_result.get("summary"):
+        story.append(Paragraph("Chart Comparison Findings", h2_style))
+        story.append(Paragraph(str(comparison_result["summary"]), body_style))
+        story.append(Spacer(1, 6))
+        ov_rows = comparison_result.get("overlap_rows") or []
+        if ov_rows:
+            c_rows = [["Category", "Chart 1", "Chart 2", "Diff", "% Diff"]] + [
+                [
+                    str(r["category"])[:22],
+                    f"{r['chart_1_value']:,.2f}",
+                    f"{r['chart_2_value']:,.2f}",
+                    f"{r['abs_diff']:+,.2f}",
+                    f"{r['pct_diff']:+.2f}%" if r.get("pct_diff") is not None else "—",
+                ]
+                for r in ov_rows[:12]
+            ]
+            c_tbl = Table(c_rows, colWidths=[2.0 * inch, 1.25 * inch, 1.25 * inch, 1.25 * inch, 1.25 * inch], repeatRows=1)
+            c_tbl.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (-1, 0), _CHARCOAL),
+                        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                        ("FONTSIZE", (0, 0), (-1, -1), 8),
+                        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, _SUBTLE_BG]),
+                        ("GRID", (0, 0), (-1, -1), 0.4, _BORDER),
+                        ("PADDING", (0, 0), (-1, -1), 4),
+                    ]
                 )
-                story.append(Image(io.BytesIO(png), width=6.6 * inch, height=2.65 * inch))
-                story.append(Spacer(1, 8))
-        except ChartValidationError:
-            pass
+            )
+            story.append(c_tbl)
 
     # 4. Automated Insights
     story.append(Paragraph("4. Grounded Analytical Insights", h2_style))

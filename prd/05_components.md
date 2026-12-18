@@ -53,5 +53,9 @@
 - **How it works:** `code_generator.py` deterministically renders Pandas code from `QueryPlan` (zero `eval()`/`exec()`); `workflow_engine.py` executes up to 10 allowlisted steps sequentially with prerequisite checks (`skipped` / `requires_approval` / `failed`), saving runs and prompts in SQLite `chat_store.py` isolated by `owner_id`.
 
 ## 13. Side-by-Side Multi-CSV Comparison & ReportLab PDF Reports
-- **What it does:** Compares two authorized datasets side-by-side (`comparator.py`, `POST /api/datasets/compare`) and generates multi-page PDF reports with embedded Matplotlib charts (`pdf_reporter.py`, `GET /api/datasets/{id}/report.pdf`).
-- **How it works:** `comparator.py` aligns shared non-ID numeric metrics and computes sums, averages, % differences, quality deltas, and category/trend series; `pdf_reporter.py` renders headless Matplotlib (`Agg`) PNGs into a ReportLab `SimpleDocTemplate` with styled tables and page numbers.
+- **What it does:** Compares two authorized datasets side-by-side (`comparator.py`, `POST /api/datasets/compare`) and generates multi-page PDF reports with embedded Matplotlib charts (`pdf_reporter.py`, `GET /api/datasets/{id}/report.pdf` and `POST /api/datasets/{id}/report.pdf`).
+- **How it works:** `comparator.py` aligns shared non-ID numeric metrics and computes sums, averages, % differences, quality deltas, and category/trend series; `pdf_reporter.py` renders headless Matplotlib (`Agg`) PNGs (Bar, Line, Pie, Scatter) into a ReportLab `SimpleDocTemplate` with styled tables, optional comparison tables, and stats-only (`include_charts=False`) support.
+
+## 14. Multi-Chart Workspace & Chart Comparator (`ChartStudio.tsx`, `chart_comparator.py`)
+- **What it does:** Lets analysts build, duplicate, reorder, and configure multiple independent charts in 1/2/3-column responsive grids (both in Chart Studio and inline in Central Chat), compare selected charts quantitatively, and export custom or comparison PDFs.
+- **How it works:** Each chart card maintains its own dataset, chart type, searchable column drag-and-drop/dropdown axes, aggregation, and filter persisted per `(user, dataset_id)` in `localStorage`. `chart_comparator.py` (`POST /api/datasets/compare-charts`) validates chart type & aggregation compatibility before computing highest/lowest, totals, averages, and overlapping `abs_diff`/`pct_diff` values.

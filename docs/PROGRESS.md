@@ -1,6 +1,18 @@
 # Project Progress Log
 
 ## Current Phase
+**Multi-Chart Workspace, Chart Comparison, Custom PDFs & Auth Fixes (`LOCAL`)**
+
+- **Multi-Chart Studio (`frontend/src/components/ChartStudio.tsx`):** Upgraded to an independent multi-chart workspace supporting `+ Add chart`, 1/2/3-column responsive layouts, per-card duplicate/reorder/remove, independent dataset/type/searchable-column drag-and-drop/dropdown config, Pie Category/Value adaptation, and `(user, dataset_id)` `localStorage` persistence.
+- **Inline Multi-Chart NL Cards (`CentralChatWorkspace.tsx`, `intent_parser.py`, `query_executor.py`):** Natural-language multi-chart prompts (`"Create a pie chart and bar chart showing revenue by region"`, `"Generate three charts explaining this dataset"`) return multiple DuckDB/Pandas-calculated charts in one card with `+ Add chart`, `Compare charts`, `Open in Chart Studio`, and `PDF` actions.
+- **Chart Comparison (`backend/app/services/chart_comparator.py`, `POST /api/datasets/compare-charts`):** Validates chart type & aggregation compatibility (rejecting incompatible comparisons like `pie` vs `scatter` or `sum` vs `avg`), computes highest/lowest/totals/averages and overlapping `abs_diff` & `pct_diff`, plus `Visual Intelligence — Chart Comparison` (`wf_visual_intelligence`) in `workflow_engine.py`.
+- **Custom & No-Charts PDF Export (`backend/app/services/pdf_reporter.py`, `POST /api/datasets/{id}/report.pdf`):** Supports single chart, selected charts, complete multi-chart workspace, comparison tables, Bar/Line/Pie/Scatter Matplotlib rendering, and stats-only (`include_charts=False`) reports.
+- **Account & Auth Controls (`LandingPage.tsx`, `WorkspacePage.tsx`, `AuthContext.tsx`):** Added functional Account dropdown (`name`, `email`, `role`, `Theme`, `Admin`, `Sign out` clearing all state & storage and navigating to `/`) and LandingPage `Open workspace` + `Sign out` controls. Verified `ChartStudio.tsx` has no broken Share button (only owner-only RBAC sharing in `RightContextPanel.tsx`).
+- **Verification:** `pytest backend/tests/ -q` (`54 passed, 0 failed`), `npm run build` (`tsc && vite build` passed in `1.19s`), and `production_audit/multi_chart_validation/validate_multi_chart_and_pdf.py` passed across Retail (`50k`), Bike (`17.4k`), and Energy Wide (`15k×29`).
+
+---
+
+## Previous Phase
 **Production Audit Remediation — Batches 1–5 Implemented & API-Verified (`LOCAL`)**
 
 ## Completed Tasks (Latest Milestone)

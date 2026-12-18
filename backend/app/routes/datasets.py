@@ -32,6 +32,7 @@ from app.services.analytics import (
     get_data_preview,
 )
 from app.services.anomaly import detect_iqr_anomalies
+from app.services.chart_comparator import compare_charts
 from app.services.charts import ChartValidationError, generate_chart_data
 from app.services.cleaner import CleaningRequest, apply_cleaning_operations
 from app.services.comparator import compare_datasets_side_by_side
@@ -320,6 +321,61 @@ def download_pdf_report(
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{safe_stem}_report.pdf"'},
     )
+
+
+class PdfReportRequest(BaseModel):
+    title: Optional[str] = None
+    scope: str = "entire"
+    include_charts: bool = True
+    include_quality: bool = True
+    include_anomalies: bool = True
+    executed_sql: Optional[str] = None
+    charts: list[dict[str, Any]] = []
+    comparison_result: Optional[dict[str, Any]] = None
+
+
+@router.post("/{dataset_id}/report.pdf")
+def generate_custom_pdf_report(
+    dataset_id: str,
+    request: PdfReportRequest,
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> Response:
+    entry = get_authorized_dataset(user, dataset_id, write=False)
+    pdf_bytes = generate_pdf_report(
+        entry.df,
+        entry.profile,
+        report_title=request.title,
+        scope=request.scope,
+        include_charts=request.include_charts,
+        include_quality=request.include_quality,
+        include_anomalies=request.include_anomalies,
+        executed_sql=request.executed_sql,
+        custom_charts=request.charts or None,
+        comparison_result=request.comparison_result,
+    )
+    safe_stem = Path(entry.filename).stem
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{safe_stem}_report.pdf"'},
+    )
+
+
+class CompareChartsRequest(BaseModel):
+    charts: list[dict[str, Any]]
+
+
+@router.post("/compare-charts")
+def compare_workspace_charts(
+    request: CompareChartsRequest,
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    # Verify read authorization for any dataset_ids referenced
+    for ch in request.charts:
+        ds_id = ch.get("dataset_id")
+        if ds_id:
+            get_authorized_dataset(user, str(ds_id), write=False)
+    return compare_charts(request.charts)
 
 
 class CompareDatasetsRequest(BaseModel):
