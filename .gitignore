@@ -46,3 +46,8 @@ out/
 Thumbs.db
 .vscode/
 .idea/
+
+# Private interview prep & generated audit PDFs (kept locally, hidden from GitHub)
+docs/INTERVIEW_PREP.md
+prd/05_components.md
+production_audit/multi_chart_validation/output/
