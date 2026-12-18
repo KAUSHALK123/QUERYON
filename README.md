@@ -11,9 +11,9 @@ QUERYON is a hybrid-NLP CSV data analytics platform where **the LLM interprets q
 
 ## Demo
 
-- **Watch / Download Demo Video:** [`docs/demo/demo-queryon.mp4`](docs/demo/demo-queryon.mp4) ([Direct Raw MP4](https://github.com/KAUSHALK123/QUERYON/raw/main/docs/demo/demo-queryon.mp4))
+https://github.com/user-attachments/assets/aa4b344b-3f3d-4083-ac09-c086633309ec
 
-https://github.com/KAUSHALK123/QUERYON/raw/main/docs/demo/demo-queryon.mp4
+- **Local / Backup MP4:** [`docs/demo/demo-queryon.mp4`](docs/demo/demo-queryon.mp4)
 
 ---
 
