@@ -23,6 +23,11 @@ from app.services.cleaner import CleaningRequest, apply_cleaning_operations
 from app.services.comparator import compare_datasets_side_by_side
 from app.services.data_quality import evaluate_data_quality
 from app.services.insights import generate_dataset_insights
+from app.services.predictive import (
+    analyze_growth_opportunities,
+    forecast_time_series,
+    simulate_what_if,
+)
 
 MAX_WORKFLOW_STEPS = 10
 
@@ -41,6 +46,9 @@ StepType = Literal[
     "compare_datasets",
     "generate_code",
     "compare_charts",
+    "forecast_metric",
+    "growth_opportunities",
+    "what_if_simulation",
 ]
 
 ALLOWED_STEP_TYPES: set[str] = {
@@ -58,6 +66,9 @@ ALLOWED_STEP_TYPES: set[str] = {
     "compare_datasets",
     "generate_code",
     "compare_charts",
+    "forecast_metric",
+    "growth_opportunities",
+    "what_if_simulation",
 }
 
 
@@ -175,6 +186,54 @@ PREBUILT_WORKFLOWS: list[dict[str, Any]] = [
             {"type": "compare_datasets", "config": {}},
         ],
     },
+    {
+        "workflow_id": "wf_predictive_intelligence",
+        "name": "Predictive Intelligence",
+        "description": "Profile historical data, evaluate forecasting chronologically (MAE/RMSE), forecast future values, and generate charts.",
+        "required_capabilities": ["datetime", "numeric"],
+        "steps": [
+            {"type": "profile_dataset", "config": {}},
+            {"type": "time_trend", "config": {}},
+            {"type": "forecast_metric", "config": {"horizon": 3, "method": "linear_regression"}},
+            {"type": "generate_summary", "config": {}},
+            {"type": "export_report", "config": {}},
+        ],
+    },
+    {
+        "workflow_id": "wf_growth_opportunity",
+        "name": "Growth Opportunity Finder",
+        "description": "Analyze categories/products, compare historical performance, compute growth, forecast metrics, and rank opportunities.",
+        "required_capabilities": ["categorical", "numeric"],
+        "steps": [
+            {"type": "profile_dataset", "config": {}},
+            {"type": "category_comparison", "config": {}},
+            {"type": "growth_opportunities", "config": {"horizon": 3}},
+        ],
+    },
+    {
+        "workflow_id": "wf_what_if_simulator",
+        "name": "What-if Simulator",
+        "description": "Select baseline metrics, apply deterministic scenario assumptions (+10% volume), and compare outcomes.",
+        "required_capabilities": ["numeric"],
+        "steps": [
+            {"type": "profile_dataset", "config": {}},
+            {"type": "calculate_kpis", "config": {}},
+            {"type": "what_if_simulation", "config": {"volume_change_pct": 10.0}},
+        ],
+    },
+    {
+        "workflow_id": "wf_business_risk",
+        "name": "Business Risk Analysis",
+        "description": "Inspect trends, check revenue concentration, detect IQR anomalies, and generate evidence-based risk findings.",
+        "required_capabilities": ["numeric"],
+        "steps": [
+            {"type": "profile_dataset", "config": {}},
+            {"type": "time_trend", "config": {}},
+            {"type": "detect_anomalies", "config": {}},
+            {"type": "check_quality", "config": {}},
+            {"type": "generate_summary", "config": {}},
+        ],
+    },
 ]
 
 BUILTIN_PROMPT_TEMPLATES: list[dict[str, str]] = [
@@ -214,6 +273,7 @@ def execute_workflow_steps(
     cat_ranked = rank_categorical_dimensions(profile)
     primary_metric = metric_override if (metric_override and metric_override in profile.numeric_columns) else (num_ranked[0] if num_ranked else None)
     primary_cat = category_override if (category_override and category_override in profile.categorical_columns) else (cat_ranked[0] if cat_ranked else None)
+    primary_dt = profile.datetime_columns[0] if profile.datetime_columns else None
 
     for idx, step in enumerate(steps, 1):
         st0 = time.perf_counter()
@@ -483,6 +543,111 @@ def execute_workflow_steps(
                             )
                         )
                     findings.append(cmp_res["summary"])
+
+            elif stype == "forecast_metric":
+                step_rec["engine"] = "pandas/numpy"
+                if not primary_dt or not primary_metric:
+                    step_rec["status"] = "skipped"
+                    step_rec["summary"] = "Skipped: forecasting requires both a datetime column and a numeric target."
+                else:
+                    try:
+                        fc = forecast_time_series(
+                            df,
+                            profile,
+                            date_column=primary_dt,
+                            target_column=primary_metric,
+                            granularity=str(step.config.get("granularity") or "monthly"),  # type: ignore[arg-type]
+                            horizon=int(step.config.get("horizon") or 3),
+                            method=str(step.config.get("method") or "linear_regression"),  # type: ignore[arg-type]
+                        )
+                        m = fc["metrics"]
+                        step_rec["summary"] = (
+                            f"Forecasted {primary_metric} (+{fc['horizon']} periods): MAE={m['mae']:,.2f}, RMSE={m['rmse']:,.2f}."
+                        )
+                        findings.append(step_rec["summary"])
+                        pts = [{"x": h["period"], "y": h["actual"]} for h in fc["historical"]] + [
+                            {"x": f"{f['period']} (fc)", "y": f["predicted"]} for f in fc["forecast"]
+                        ]
+                        charts.append(
+                            ChartResponse(
+                                dataset_id=profile.dataset_id,
+                                chart_type="line",
+                                title=f"{primary_metric} Forecast (+{fc['horizon']} periods)",
+                                x_label=primary_dt,
+                                y_label=primary_metric,
+                                aggregation="sum",
+                                data=pts,
+                                total_points=len(pts),
+                                sampled_or_truncated=False,
+                            )
+                        )
+                        tables.append({
+                            "title": f"{primary_metric} Forecast Values",
+                            "columns": ["period", "predicted", "lower_bound", "upper_bound"],
+                            "rows": fc["forecast"],
+                        })
+                    except ValueError as exc:
+                        step_rec["status"] = "skipped"
+                        step_rec["summary"] = f"Skipped: {exc}"
+
+            elif stype == "growth_opportunities":
+                step_rec["engine"] = "pandas/numpy"
+                if not primary_cat or not primary_metric:
+                    step_rec["status"] = "skipped"
+                    step_rec["summary"] = "Skipped: growth opportunity ranking requires a categorical and numeric column."
+                else:
+                    go = analyze_growth_opportunities(
+                        df,
+                        profile,
+                        category_column=primary_cat,
+                        target_column=primary_metric,
+                        date_column=primary_dt,
+                        horizon=int(step.config.get("horizon") or 3),
+                    )
+                    top = go["rankings"][0] if go["rankings"] else None
+                    step_rec["summary"] = (
+                        f"Ranked {go['total_categories']} {primary_cat} categories; top candidate '{top['category']}' "
+                        f"(share {top['revenue_share_pct']}%)."
+                        if top
+                        else "No categories ranked."
+                    )
+                    findings.append(step_rec["summary"])
+                    charts.append(ChartResponse(**go["chart"]))
+                    tables.append({
+                        "title": f"Growth Opportunity Ranking ({primary_cat})",
+                        "columns": ["category", "historical_total", "revenue_share_pct", "historical_growth_pct", "predicted_growth_pct", "opportunity_score"],
+                        "rows": go["rankings"][:10],
+                    })
+
+            elif stype == "what_if_simulation":
+                step_rec["engine"] = "pandas"
+                if not primary_metric:
+                    step_rec["status"] = "skipped"
+                    step_rec["summary"] = "Skipped: what-if simulation requires a numeric metric."
+                else:
+                    vol_pct = float(step.config.get("volume_change_pct") or 10.0)
+                    sim = simulate_what_if(
+                        df,
+                        profile,
+                        target_column=primary_metric,
+                        volume_change_pct=vol_pct,
+                    )
+                    step_rec["summary"] = (
+                        f"What-If (+{vol_pct}% volume): {primary_metric} moves from {sim['baseline_revenue']:,.2f} "
+                        f"to {sim['simulated_revenue']:,.2f} ({sim['revenue_diff_pct']}%)."
+                    )
+                    findings.append(step_rec["summary"])
+                    tables.append({
+                        "title": "What-If Scenario Outcome",
+                        "columns": ["target_column", "baseline_revenue", "simulated_revenue", "revenue_diff", "revenue_diff_pct"],
+                        "rows": [{
+                            "target_column": sim["target_column"],
+                            "baseline_revenue": sim["baseline_revenue"],
+                            "simulated_revenue": sim["simulated_revenue"],
+                            "revenue_diff": sim["revenue_diff"],
+                            "revenue_diff_pct": sim["revenue_diff_pct"],
+                        }],
+                    })
 
         except (ChartValidationError, ValueError, Exception) as exc:
             step_rec["status"] = "failed"

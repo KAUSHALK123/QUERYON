@@ -22,6 +22,7 @@ import {
   SlidersHorizontal,
   Square,
   Trash2,
+  TrendingUp,
   X,
 } from 'lucide-react';
 import {
@@ -56,6 +57,7 @@ import type {
   DatasetProfile,
 } from '../types/api';
 import { GlassPanel } from './GlassPanel';
+import { PredictiveAnalyticsPanel } from './PredictiveAnalyticsPanel';
 import { LoadingState } from './StateViews';
 
 interface ChartStudioProps {
@@ -211,6 +213,7 @@ export function ChartStudio({
   });
 
   const [layoutCols, setLayoutCols] = useState<1 | 2 | 3>(2);
+  const [studioMode, setStudioMode] = useState<'charts' | 'predictive'>('charts');
   const [comparison, setComparison] = useState<ChartComparisonResult | null>(null);
   const [comparing, setComparing] = useState(false);
   const [compareError, setCompareError] = useState<string | null>(null);
@@ -505,6 +508,38 @@ export function ChartStudio({
 
   return (
     <div className="space-y-4">
+      {/* Studio Mode Switcher: Multi-Chart Workspace vs Predictive Analytics */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setStudioMode('charts')}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+            studioMode === 'charts'
+              ? 'bg-[#202020] text-[#D2F45C]'
+              : 'bg-[var(--card-bg)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <BarChart3 className="w-3.5 h-3.5" />
+          Multi-Chart Workspace ({charts.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setStudioMode('predictive')}
+          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+            studioMode === 'predictive'
+              ? 'bg-[#202020] text-[#D2F45C]'
+              : 'bg-[var(--card-bg)] border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <TrendingUp className="w-3.5 h-3.5" />
+          Predictive Analytics
+        </button>
+      </div>
+
+      {studioMode === 'predictive' ? (
+        <PredictiveAnalyticsPanel profile={profile} datasets={availableDatasets} />
+      ) : (
+        <>
       {/* Multi-Chart Workspace Toolbar */}
       <GlassPanel className="p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -1264,6 +1299,8 @@ export function ChartStudio({
             Ask Queryon AI about the primary chart →
           </button>
         </div>
+      )}
+        </>
       )}
     </div>
   );

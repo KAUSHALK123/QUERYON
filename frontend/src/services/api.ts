@@ -339,6 +339,7 @@ export async function downloadCustomPdfReport(
     include_anomalies?: boolean;
     charts?: ChartResponse[];
     comparison_result?: Record<string, unknown> | null;
+    predictive_result?: Record<string, unknown> | null;
   }
 ): Promise<void> {
   const headers: Record<string, string> = {
@@ -370,6 +371,63 @@ export async function compareCharts(charts: ChartResponse[]): Promise<import('..
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ charts }),
+  });
+}
+
+export async function runForecast(
+  datasetId: string,
+  payload: {
+    date_column: string;
+    target_column: string;
+    filter_column?: string;
+    filter_value?: string;
+    granularity: import('../types/api').ForecastGranularity;
+    horizon: number;
+    method: import('../types/api').ForecastMethod;
+  }
+): Promise<import('../types/api').ForecastResponse> {
+  return apiFetch(`/api/datasets/${encodeURIComponent(datasetId)}/forecast`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function runWhatIf(
+  datasetId: string,
+  payload: {
+    target_column?: string;
+    volume_change_pct: number;
+    price_change_pct: number;
+    growth_change_pct: number;
+    cost_column?: string;
+    cost_change_pct: number;
+    explicit_margin_pct?: number | null;
+    filter_column?: string;
+    filter_value?: string;
+  }
+): Promise<import('../types/api').WhatIfResponse> {
+  return apiFetch(`/api/datasets/${encodeURIComponent(datasetId)}/what-if`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function runGrowthOpportunities(
+  datasetId: string,
+  payload: {
+    category_column: string;
+    target_column: string;
+    date_column?: string;
+    cost_column?: string;
+    horizon?: number;
+  }
+): Promise<import('../types/api').GrowthOpportunityResponse> {
+  return apiFetch(`/api/datasets/${encodeURIComponent(datasetId)}/growth-opportunities`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
   });
 }
 

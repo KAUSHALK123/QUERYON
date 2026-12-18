@@ -21,6 +21,9 @@ AnalysisType = Literal[
     "anomalies",
     "pdf_report",
     "multi_chart",
+    "forecast",
+    "what_if",
+    "growth_opportunities",
     "clarification",
     "unsupported",
 ]

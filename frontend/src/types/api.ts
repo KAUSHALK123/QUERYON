@@ -403,3 +403,72 @@ export interface CleaningSummary {
   cleaned_duplicates: number;
   actions_applied: string[];
 }
+
+export type ForecastMethod = 'moving_average' | 'linear_regression' | 'exponential_smoothing';
+export type ForecastGranularity = 'daily' | 'weekly' | 'monthly';
+
+export interface ForecastResponse {
+  dataset_id: string;
+  date_column: string;
+  target_column: string;
+  filter_column?: string | null;
+  filter_value?: string | null;
+  granularity: ForecastGranularity;
+  horizon: number;
+  method: ForecastMethod;
+  periods_used: number;
+  train_periods: number;
+  test_periods: number;
+  historical: { period: string; actual: number }[];
+  forecast: { period: string; predicted: number; lower_bound: number; upper_bound: number }[];
+  historical_growth_pct: number | null;
+  predicted_growth_pct: number | null;
+  metrics: {
+    mae: number;
+    rmse: number;
+    baseline_mae: number;
+    baseline_rmse: number;
+    beats_naive_baseline: boolean;
+  };
+  assumptions: string[];
+  limitations: string[];
+}
+
+export interface WhatIfResponse {
+  scenario_type: string;
+  target_column: string;
+  baseline_revenue: number;
+  simulated_revenue: number;
+  revenue_diff: number;
+  revenue_diff_pct: number | null;
+  profit_available: boolean;
+  baseline_profit: number | null;
+  simulated_profit: number | null;
+  profit_diff: number | null;
+  profit_diff_pct: number | null;
+  profit_note: string;
+  assumptions: string[];
+}
+
+export interface GrowthOpportunityRow {
+  category: string;
+  orders_or_rows: number;
+  historical_total: number;
+  revenue_share_pct: number;
+  historical_growth_pct: number | null;
+  predicted_growth_pct: number | null;
+  margin_pct: number | null;
+  variability_cv: number | null;
+  opportunity_score: number;
+}
+
+export interface GrowthOpportunityResponse {
+  category_column: string;
+  target_column: string;
+  date_column: string | null;
+  total_categories: number;
+  rankings: GrowthOpportunityRow[];
+  chart: ChartResponse;
+  selection_criteria: string;
+  uncertainty_notes: string[];
+}

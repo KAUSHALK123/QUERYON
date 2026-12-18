@@ -5,7 +5,7 @@ from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import HTMLResponse, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.auth import AuthenticatedUser, get_authorized_dataset, get_current_user, require_writer
 
@@ -40,6 +40,13 @@ from app.services.csv_validator import CSVValidationError, validate_and_parse_cs
 from app.services.data_quality import evaluate_data_quality
 from app.services.exporter import generate_html_report
 from app.services.pdf_reporter import generate_pdf_report
+from app.services.predictive import (
+    ForecastMethod,
+    Granularity,
+    analyze_growth_opportunities,
+    forecast_time_series,
+    simulate_what_if,
+)
 from app.services.insights import generate_dataset_insights
 from app.services.intelligence import (
     DatasetIntelligenceProfile,
@@ -332,6 +339,7 @@ class PdfReportRequest(BaseModel):
     executed_sql: Optional[str] = None
     charts: list[dict[str, Any]] = []
     comparison_result: Optional[dict[str, Any]] = None
+    predictive_result: Optional[dict[str, Any]] = None
 
 
 @router.post("/{dataset_id}/report.pdf")
@@ -352,6 +360,7 @@ def generate_custom_pdf_report(
         executed_sql=request.executed_sql,
         custom_charts=request.charts or None,
         comparison_result=request.comparison_result,
+        predictive_result=request.predictive_result,
     )
     safe_stem = Path(entry.filename).stem
     return Response(
@@ -376,6 +385,105 @@ def compare_workspace_charts(
         if ds_id:
             get_authorized_dataset(user, str(ds_id), write=False)
     return compare_charts(request.charts)
+
+
+class ForecastRequest(BaseModel):
+    date_column: str
+    target_column: str
+    filter_column: Optional[str] = None
+    filter_value: Optional[str] = None
+    granularity: Granularity = "monthly"
+    horizon: int = Field(default=3, ge=1, le=24)
+    method: ForecastMethod = "linear_regression"
+
+
+@router.post("/{dataset_id}/forecast")
+def run_forecast(
+    dataset_id: str,
+    request: ForecastRequest,
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    entry = get_authorized_dataset(user, dataset_id, write=False)
+    try:
+        return forecast_time_series(
+            entry.df,
+            entry.profile,
+            date_column=request.date_column,
+            target_column=request.target_column,
+            filter_column=request.filter_column,
+            filter_value=request.filter_value,
+            granularity=request.granularity,
+            horizon=request.horizon,
+            method=request.method,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+class WhatIfRequest(BaseModel):
+    target_column: Optional[str] = None
+    volume_change_pct: float = 0.0
+    price_change_pct: float = 0.0
+    growth_change_pct: float = 0.0
+    cost_column: Optional[str] = None
+    cost_change_pct: float = 0.0
+    explicit_margin_pct: Optional[float] = None
+    filter_column: Optional[str] = None
+    filter_value: Optional[str] = None
+
+
+@router.post("/{dataset_id}/what-if")
+def run_what_if(
+    dataset_id: str,
+    request: WhatIfRequest,
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    entry = get_authorized_dataset(user, dataset_id, write=False)
+    try:
+        return simulate_what_if(
+            entry.df,
+            entry.profile,
+            target_column=request.target_column,
+            volume_change_pct=request.volume_change_pct,
+            price_change_pct=request.price_change_pct,
+            growth_change_pct=request.growth_change_pct,
+            cost_column=request.cost_column,
+            cost_change_pct=request.cost_change_pct,
+            explicit_margin_pct=request.explicit_margin_pct,
+            filter_column=request.filter_column,
+            filter_value=request.filter_value,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+class GrowthOpportunityRequest(BaseModel):
+    category_column: str
+    target_column: str
+    date_column: Optional[str] = None
+    cost_column: Optional[str] = None
+    horizon: int = Field(default=3, ge=1, le=12)
+
+
+@router.post("/{dataset_id}/growth-opportunities")
+def run_growth_opportunities(
+    dataset_id: str,
+    request: GrowthOpportunityRequest,
+    user: AuthenticatedUser = Depends(get_current_user),
+) -> dict[str, Any]:
+    entry = get_authorized_dataset(user, dataset_id, write=False)
+    try:
+        return analyze_growth_opportunities(
+            entry.df,
+            entry.profile,
+            category_column=request.category_column,
+            target_column=request.target_column,
+            date_column=request.date_column,
+            cost_column=request.cost_column,
+            horizon=request.horizon,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 class CompareDatasetsRequest(BaseModel):

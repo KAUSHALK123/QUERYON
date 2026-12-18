@@ -22,6 +22,11 @@ from app.services.anomaly import detect_iqr_anomalies
 from app.services.charts import ChartValidationError, generate_chart_data
 from app.services.data_quality import evaluate_data_quality
 from app.services.intelligence import build_dataset_intelligence
+from app.services.predictive import (
+    analyze_growth_opportunities,
+    forecast_time_series,
+    simulate_what_if,
+)
 
 
 def _clean_value(val: Any) -> Any:
@@ -410,6 +415,201 @@ def execute_query_plan(
             chart=built_charts[0] if built_charts else None,
             charts=built_charts,
             provenance={"source_dataset": profile.filename, "scope": scope, "chart_count": len(built_charts), "route": route, "mode": mode, "execution_ms": elapsed_ms},
+            llm_called=False,
+            tokens_used=0,
+            execution_ms=elapsed_ms,
+        )
+
+    if plan.analysis_type == "forecast":
+        import re as _re
+        q_low = question.lower()
+        num_ranked = rank_numeric_metrics(profile)
+        matched_nums = [c for c in num_ranked if c.lower() in q_low]
+        target_col = matched_nums[0] if matched_nums else (num_ranked[0] if num_ranked else None)
+        date_col = profile.datetime_columns[0] if profile.datetime_columns else None
+        if not date_col or not target_col:
+            elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+            return QueryResponse(
+                dataset_id=profile.dataset_id,
+                filename=profile.filename,
+                question=question,
+                route="clarification",
+                mode=mode,  # type: ignore[arg-type]
+                scope=scope,
+                answer="Forecasting requires both a datetime column and a numeric target column. This dataset is missing one of them.",
+                analytical_method="Predictive Forecasting Guard",
+                execution_ms=elapsed_ms,
+            )
+        gran = "weekly" if "week" in q_low else "daily" if "day" in q_low or "daily" in q_low else "monthly"
+        horizon = int(plan.limit or 3)
+        try:
+            fc = forecast_time_series(
+                df,
+                profile,
+                date_column=date_col,
+                target_column=target_col,
+                granularity=gran,
+                horizon=horizon,
+                method="linear_regression",
+            )
+        except ValueError as exc:
+            elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+            return QueryResponse(
+                dataset_id=profile.dataset_id,
+                filename=profile.filename,
+                question=question,
+                route="unsupported",
+                mode=mode,  # type: ignore[arg-type]
+                scope=scope,
+                answer=f"Cannot generate forecast: {exc}",
+                analytical_method="Chronological Forecast Validation",
+                execution_ms=elapsed_ms,
+            )
+        chart_pts = [{"x": h["period"], "y": h["actual"]} for h in fc["historical"]] + [
+            {"x": f"{f['period']} (fc)", "y": f["predicted"]} for f in fc["forecast"]
+        ]
+        fc_chart = ChartResponse(
+            dataset_id=profile.dataset_id,
+            chart_type="line",
+            title=f"{target_col} Forecast ({gran}, +{horizon} periods)",
+            x_label=date_col,
+            y_label=target_col,
+            aggregation="sum",
+            data=chart_pts,
+            total_points=len(chart_pts),
+            sampled_or_truncated=False,
+            disclosure="Points suffixed with '(fc)' are linear regression predictions.",
+        )
+        m = fc["metrics"]
+        rows = [
+            {"period": f["period"], "predicted": f["predicted"], "lower_bound": f["lower_bound"], "upper_bound": f["upper_bound"]}
+            for f in fc["forecast"]
+        ]
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+        return QueryResponse(
+            dataset_id=profile.dataset_id,
+            filename=profile.filename,
+            question=question,
+            route="deterministic",
+            mode=mode,  # type: ignore[arg-type]
+            scope=scope,
+            answer=(
+                f"Forecasted {target_col} over the next {horizon} {gran} period(s) using linear regression "
+                f"(chronological split: {fc['train_periods']} train / {fc['test_periods']} test; "
+                f"MAE={m['mae']:,.2f}, RMSE={m['rmse']:,.2f}, Naive Baseline RMSE={m['baseline_rmse']:,.2f}). "
+                f"Estimated future change: {fc['predicted_growth_pct']}%."
+            ),
+            columns=["period", "predicted", "lower_bound", "upper_bound"],
+            rows=rows,
+            analytical_method="Chronological Linear Regression Forecast",
+            chart=fc_chart,
+            assumptions=fc["assumptions"] + fc["limitations"],
+            provenance={"source_dataset": profile.filename, "scope": scope, "predictive": fc, "route": route, "mode": mode, "execution_ms": elapsed_ms},
+            llm_called=False,
+            tokens_used=0,
+            execution_ms=elapsed_ms,
+        )
+
+    if plan.analysis_type == "what_if":
+        import re as _re
+        q_low = question.lower()
+        m_pct = _re.search(r"([+-]?\d+(?:\.\d+)?)\s*%", q_low)
+        pct_val = float(m_pct.group(1)) if m_pct else None
+        if pct_val is None:
+            elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+            return QueryResponse(
+                dataset_id=profile.dataset_id,
+                filename=profile.filename,
+                question=question,
+                route="clarification",
+                mode=mode,  # type: ignore[arg-type]
+                scope=scope,
+                answer="Please specify the percentage change you want to simulate (for example: 'What if sales volume increases by 20%?').",
+                analytical_method="What-If Clarification Guard",
+                execution_ms=elapsed_ms,
+            )
+        if "decrease" in q_low or "drop" in q_low or "fall" in q_low:
+            pct_val = -abs(pct_val)
+        sim = simulate_what_if(
+            df,
+            profile,
+            volume_change_pct=pct_val if any(k in q_low for k in ("sales", "volume", "demand", "unit")) else 0.0,
+            price_change_pct=pct_val if "price" in q_low else 0.0,
+            growth_change_pct=pct_val if not any(k in q_low for k in ("sales", "volume", "demand", "unit", "price")) else 0.0,
+        )
+        rows = [
+            {"metric": sim["target_column"], "baseline": sim["baseline_revenue"], "simulated": sim["simulated_revenue"], "diff": sim["revenue_diff"], "diff_pct": sim["revenue_diff_pct"]}
+        ]
+        if sim["profit_available"]:
+            rows.append(
+                {"metric": "profit", "baseline": sim["baseline_profit"], "simulated": sim["simulated_profit"], "diff": sim["profit_diff"], "diff_pct": sim["profit_diff_pct"]}
+            )
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+        prof_msg = (
+            f" Profit changes from {sim['baseline_profit']:,.2f} to {sim['simulated_profit']:,.2f} ({sim['profit_diff_pct']}%)."
+            if sim["profit_available"]
+            else f" {sim['profit_note']}"
+        )
+        return QueryResponse(
+            dataset_id=profile.dataset_id,
+            filename=profile.filename,
+            question=question,
+            route="deterministic",
+            mode=mode,  # type: ignore[arg-type]
+            scope=scope,
+            answer=(
+                f"What-If Scenario ({pct_val:+.1f}%): {sim['target_column']} changes from {sim['baseline_revenue']:,.2f} "
+                f"to {sim['simulated_revenue']:,.2f} ({sim['revenue_diff']:+,.2f}, {sim['revenue_diff_pct']}%)."
+                f"{prof_msg}"
+            ),
+            columns=["metric", "baseline", "simulated", "diff", "diff_pct"],
+            rows=rows,
+            analytical_method="Deterministic What-If Simulation (0 LLM calls)",
+            assumptions=sim["assumptions"],
+            provenance={"source_dataset": profile.filename, "scope": scope, "what_if": sim, "route": route, "mode": mode, "execution_ms": elapsed_ms},
+            llm_called=False,
+            tokens_used=0,
+            execution_ms=elapsed_ms,
+        )
+
+    if plan.analysis_type == "growth_opportunities":
+        num_ranked = rank_numeric_metrics(profile)
+        cat_ranked = rank_categorical_dimensions(profile)
+        if not num_ranked or not cat_ranked:
+            elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+            return QueryResponse(
+                dataset_id=profile.dataset_id,
+                filename=profile.filename,
+                question=question,
+                route="clarification",
+                mode=mode,  # type: ignore[arg-type]
+                scope=scope,
+                answer="Growth opportunity analysis requires at least one categorical column and one numeric metric column.",
+                analytical_method="Growth Opportunity Guard",
+                execution_ms=elapsed_ms,
+            )
+        go = analyze_growth_opportunities(df, profile, category_column=cat_ranked[0], target_column=num_ranked[0])
+        top = go["rankings"][0] if go["rankings"] else None
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+        return QueryResponse(
+            dataset_id=profile.dataset_id,
+            filename=profile.filename,
+            question=question,
+            route="deterministic",
+            mode=mode,  # type: ignore[arg-type]
+            scope=scope,
+            answer=(
+                f"Top growth candidate by {cat_ranked[0]} ({num_ranked[0]}): '{top['category']}' "
+                f"(historical total: {top['historical_total']:,.2f}, share: {top['revenue_share_pct']}%, "
+                f"historical growth: {top['historical_growth_pct']}%, predicted growth: {top['predicted_growth_pct']}%). "
+                f"{go['selection_criteria']}"
+            ) if top else "No growth opportunities could be ranked.",
+            columns=["category", "historical_total", "revenue_share_pct", "historical_growth_pct", "predicted_growth_pct", "opportunity_score"],
+            rows=go["rankings"][:10],
+            analytical_method="Deterministic Growth Opportunity Ranking",
+            chart=ChartResponse(**go["chart"]),
+            assumptions=go["uncertainty_notes"],
+            provenance={"source_dataset": profile.filename, "scope": scope, "growth_opportunities": go, "route": route, "mode": mode, "execution_ms": elapsed_ms},
             llm_called=False,
             tokens_used=0,
             execution_ms=elapsed_ms,

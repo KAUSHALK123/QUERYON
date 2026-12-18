@@ -127,6 +127,7 @@ def generate_pdf_report(
     executed_sql: Optional[str] = None,
     custom_charts: Optional[list[dict]] = None,
     comparison_result: Optional[dict] = None,
+    predictive_result: Optional[dict] = None,
 ) -> bytes:
     """Build a genuine ReportLab PDF report with embedded Matplotlib charts."""
     dash = build_adaptive_dashboard(df, profile)
@@ -419,6 +420,115 @@ def generate_pdf_report(
                 )
             )
             story.append(a_tbl)
+
+    # 6b. Predictive Analytics (Forecasting, What-If & Growth Opportunities)
+    if predictive_result:
+        story.append(Paragraph("7. Predictive Analytics & Scenario Simulation", h2_style))
+        if predictive_result.get("forecast"):
+            m = predictive_result.get("metrics", {})
+            story.append(
+                Paragraph(
+                    f"Model: {predictive_result.get('method')} | Horizon: +{predictive_result.get('horizon')} "
+                    f"{predictive_result.get('granularity')} periods | MAE: {m.get('mae')} | RMSE: {m.get('rmse')} "
+                    f"(Baseline RMSE: {m.get('baseline_rmse')})",
+                    body_style,
+                )
+            )
+            hist_pts = predictive_result.get("historical", [])
+            fc_pts = predictive_result.get("forecast", [])
+            if hist_pts and fc_pts:
+                fig, ax = plt.subplots(figsize=(6.4, 3.0), dpi=160)
+                hx = [p["period"] for p in hist_pts]
+                hy = [float(p["actual"]) for p in hist_pts]
+                fx = [p["period"] for p in fc_pts]
+                fy = [float(p["predicted"]) for p in fc_pts]
+                ax.plot(range(len(hx)), hy, marker="o", linewidth=2.0, color="#258B87", label="Historical")
+                ax.plot(
+                    range(len(hx) - 1, len(hx) + len(fx)),
+                    [hy[-1]] + fy,
+                    linestyle="--",
+                    marker="s",
+                    linewidth=2.0,
+                    color="#6574D8",
+                    label="Forecast",
+                )
+                all_lbls = hx + fx
+                step = max(1, len(all_lbls) // 8)
+                ax.set_xticks(range(0, len(all_lbls), step))
+                ax.set_xticklabels([all_lbls[i] for i in range(0, len(all_lbls), step)], rotation=25, ha="right", fontsize=7.5)
+                ax.set_title(f"{predictive_result.get('target_column')} Forecast", fontsize=10, fontweight="bold", color="#202020")
+                ax.legend(fontsize=8)
+                ax.grid(axis="y", linestyle="--", alpha=0.35)
+                ax.spines["top"].set_visible(False)
+                ax.spines["right"].set_visible(False)
+                plt.tight_layout()
+                fbuf = io.BytesIO()
+                fig.savefig(fbuf, format="png")
+                plt.close(fig)
+                story.append(Spacer(1, 4))
+                story.append(Image(io.BytesIO(fbuf.getvalue()), width=5.8 * inch, height=2.7 * inch))
+                story.append(Spacer(1, 6))
+        if predictive_result.get("baseline_revenue") is not None:
+            w_rows = [
+                ["Metric", "Baseline", "Simulated", "Difference", "% Change"],
+                [
+                    str(predictive_result.get("target_column", "Revenue")),
+                    f"{predictive_result['baseline_revenue']:,.2f}",
+                    f"{predictive_result['simulated_revenue']:,.2f}",
+                    f"{predictive_result['revenue_diff']:+,.2f}",
+                    f"{predictive_result.get('revenue_diff_pct')}%",
+                ],
+            ]
+            if predictive_result.get("profit_available"):
+                w_rows.append(
+                    [
+                        "Profit",
+                        f"{predictive_result['baseline_profit']:,.2f}",
+                        f"{predictive_result['simulated_profit']:,.2f}",
+                        f"{predictive_result['profit_diff']:+,.2f}",
+                        f"{predictive_result.get('profit_diff_pct')}%",
+                    ]
+                )
+            wtbl = Table(w_rows, colWidths=[1.6 * inch, 1.35 * inch, 1.35 * inch, 1.35 * inch, 1.35 * inch], repeatRows=1)
+            wtbl.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (-1, 0), _CHARCOAL),
+                        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                        ("FONTSIZE", (0, 0), (-1, -1), 8),
+                        ("GRID", (0, 0), (-1, -1), 0.4, _BORDER),
+                        ("PADDING", (0, 0), (-1, -1), 4),
+                    ]
+                )
+            )
+            story.append(wtbl)
+            story.append(Spacer(1, 6))
+        if predictive_result.get("rankings"):
+            g_rows = [["Category", "Total", "Share %", "Hist Growth %", "Pred Growth %", "Score"]] + [
+                [
+                    str(r["category"])[:18],
+                    f"{r['historical_total']:,.2f}",
+                    f"{r['revenue_share_pct']}%",
+                    f"{r['historical_growth_pct']}%" if r["historical_growth_pct"] is not None else "—",
+                    f"{r['predicted_growth_pct']}%" if r["predicted_growth_pct"] is not None else "—",
+                    str(r["opportunity_score"]),
+                ]
+                for r in predictive_result["rankings"][:10]
+            ]
+            gtbl = Table(g_rows, colWidths=[1.6 * inch, 1.2 * inch, 0.9 * inch, 1.1 * inch, 1.1 * inch, 1.1 * inch], repeatRows=1)
+            gtbl.setStyle(
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (-1, 0), _TEAL),
+                        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                        ("FONTSIZE", (0, 0), (-1, -1), 8),
+                        ("GRID", (0, 0), (-1, -1), 0.4, _BORDER),
+                        ("PADDING", (0, 0), (-1, -1), 4),
+                    ]
+                )
+            )
+            story.append(gtbl)
+            story.append(Spacer(1, 6))
 
     # 7. Methodology & SQL Appendix
     story.append(Paragraph("7. Methodology, Assumptions & Reproducibility", h2_style))

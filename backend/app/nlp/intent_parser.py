@@ -413,8 +413,24 @@ def parse_deterministic_intent(
         ]
         return QueryPlan(analysis_type="correlation", correlation_columns=matched_nums[:2]), True
 
+    # 2b. Predictive Analytics: Forecasting, What-If Simulation & Growth Opportunities
+    if any(kw in lower for kw in ("growth opportunit", "highest expected growth", "expected growth", "investigate for growth")):
+        return QueryPlan(analysis_type="growth_opportunities"), True
+
+    if any(kw in lower for kw in ("what if", "what-if", "what could happen if", "if product sales increase", "if demand increases", "simulate")):
+        return QueryPlan(analysis_type="what_if", reason=nq.original), True
+
+    if any(kw in lower for kw in ("predict", "forecast", "predicted results")):
+        m_hor = re.search(r"\b(\d+)\s*(?:month|months|week|weeks|day|days|period|periods)\b", lower)
+        horizon = int(m_hor.group(1)) if m_hor else 3
+        if "three" in lower and not m_hor:
+            horizon = 3
+        elif "six" in lower and not m_hor:
+            horizon = 6
+        return QueryPlan(analysis_type="forecast", limit=max(1, min(24, horizon)), reason=nq.original), True
+
     # Guard complex multi-dataset joins
-    if any(kw in lower for kw in ("join", "predict", "forecast", "compare two datasets")):
+    if any(kw in lower for kw in ("join", "compare two datasets")):
         return None, False
 
     # 3. Direct Phase 1 delegations
