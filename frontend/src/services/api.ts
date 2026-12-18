@@ -328,6 +328,51 @@ export async function downloadPdfReport(datasetId: string, filename: string): Pr
   URL.revokeObjectURL(url);
 }
 
+export async function downloadCustomPdfReport(
+  datasetId: string,
+  filename: string,
+  payload: {
+    title?: string;
+    scope?: string;
+    include_charts?: boolean;
+    include_quality?: boolean;
+    include_anomalies?: boolean;
+    charts?: ChartResponse[];
+    comparison_result?: Record<string, unknown> | null;
+  }
+): Promise<void> {
+  const headers: Record<string, string> = {
+    'X-Session-ID': getSessionId(),
+    'Content-Type': 'application/json',
+  };
+  const tok = authTokenProvider ? authTokenProvider() : null;
+  if (tok) headers.Authorization = `Bearer ${tok}`;
+  const res = await fetch(`${API_BASE}/api/datasets/${encodeURIComponent(datasetId)}/report.pdf`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: 'Failed to generate PDF report.' }));
+    throw new Error(typeof err.detail === 'string' ? err.detail : 'Failed to generate PDF report.');
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${filename.replace(/\.csv$/i, '')}_report.pdf`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export async function compareCharts(charts: ChartResponse[]): Promise<import('../types/api').ChartComparisonResult> {
+  return apiFetch('/api/datasets/compare-charts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ charts }),
+  });
+}
+
 export async function compareDatasets(datasetAId: string, datasetBId: string): Promise<Record<string, unknown>> {
   return apiFetch('/api/datasets/compare', {
     method: 'POST',

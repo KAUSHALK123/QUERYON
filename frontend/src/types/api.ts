@@ -179,6 +179,36 @@ export interface ChartResponse {
   disclosure: string | null;
 }
 
+export interface ChartComparisonSummary {
+  chart_index: number;
+  title: string;
+  chart_type: ChartType;
+  y_label: string;
+  points: number;
+  highest_label: string;
+  highest_value: number;
+  lowest_label: string;
+  lowest_value: number;
+  total: number;
+  average: number;
+}
+
+export interface ChartComparisonOverlapRow {
+  category: string;
+  chart_1_value: number;
+  chart_2_value: number;
+  abs_diff: number;
+  pct_diff: number | null;
+}
+
+export interface ChartComparisonResult {
+  compatible: boolean;
+  reason: string | null;
+  summary: string;
+  chart_summaries: ChartComparisonSummary[];
+  overlap_rows: ChartComparisonOverlapRow[];
+}
+
 export type AnalysisMode = 'local' | 'smart' | 'deep';
 
 export interface QueryResponse {
@@ -195,6 +225,7 @@ export interface QueryResponse {
   sql_params: (string | number | boolean | null)[];
   analytical_method: string;
   chart: ChartResponse | null;
+  charts?: ChartResponse[];
   data_quality_warnings: string[];
   assumptions: string[];
   clarification_options: string[];

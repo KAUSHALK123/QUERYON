@@ -351,10 +351,28 @@ def parse_deterministic_intent(
             "export as pdf",
             "executive report for this dataset",
             "generate a report with charts",
+            "generate a complete report",
+            "only statistics and insights",
+            "report without charts",
             "create a report from this conversation",
         )
     ):
-        return QueryPlan(analysis_type="pdf_report"), True
+        no_charts = "without charts" in lower or "only statistics and insights" in lower
+        return QueryPlan(
+            analysis_type="pdf_report",
+            reason="no_charts" if no_charts else None,
+        ), True
+
+    # 0b2. Multi-chart requests in chat
+    if (
+        ("pie chart" in lower and "bar chart" in lower)
+        or "three charts" in lower
+        or "2 charts" in lower
+        or "multiple charts" in lower
+        or "side by side" in lower
+        or ("trends" in lower and " and " in lower and profile.datetime_columns)
+    ):
+        return QueryPlan(analysis_type="multi_chart", reason=nq.original), True
 
     # 0c. Standalone code-generation requests ("Generate SQL for average revenue by region", "Generate Pandas code to detect anomalies")
     m_code_prefix = re.match(

@@ -7,13 +7,19 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from app.models import ChartResponse, DatasetProfile
+from app.models import ChartRequest, ChartResponse, DatasetProfile
 from app.nlp.answer_builder import build_natural_answer
 from app.nlp.code_generator import generate_equivalent_pandas_code
 from app.nlp.query_plan import ChartContext, QueryPlan, QueryResponse
 from app.nlp.sql_builder import compile_plan_to_sql
-from app.services.analytics import build_adaptive_dashboard, compute_correlation_matrix
+from app.services.analytics import (
+    build_adaptive_dashboard,
+    compute_correlation_matrix,
+    rank_categorical_dimensions,
+    rank_numeric_metrics,
+)
 from app.services.anomaly import detect_iqr_anomalies
+from app.services.charts import ChartValidationError, generate_chart_data
 from app.services.data_quality import evaluate_data_quality
 from app.services.intelligence import build_dataset_intelligence
 
@@ -320,6 +326,7 @@ def execute_query_plan(
 
     if plan.analysis_type == "pdf_report":
         elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+        include_charts = plan.reason != "no_charts"
         return QueryResponse(
             dataset_id=profile.dataset_id,
             filename=profile.filename,
@@ -329,7 +336,8 @@ def execute_query_plan(
             scope=scope,
             answer=(
                 f"Prepared the executive PDF report for {profile.filename} "
-                f"({profile.row_count:,} rows × {profile.column_count} columns, scope: {scope}). "
+                f"({profile.row_count:,} rows × {profile.column_count} columns, scope: {scope}"
+                f"{', statistics & insights only' if not include_charts else ''}). "
                 "Use the Download PDF Report button below to save it."
             ),
             analytical_method="ReportLab + Matplotlib PDF Generator",
@@ -337,10 +345,71 @@ def execute_query_plan(
                 "source_dataset": profile.filename,
                 "scope": scope,
                 "pdf_report_ready": True,
+                "include_charts": include_charts,
                 "route": route,
                 "mode": mode,
                 "execution_ms": elapsed_ms,
             },
+            llm_called=False,
+            tokens_used=0,
+            execution_ms=elapsed_ms,
+        )
+
+    if plan.analysis_type == "multi_chart":
+        q_low = question.lower()
+        num_ranked = rank_numeric_metrics(profile)
+        cat_ranked = rank_categorical_dimensions(profile)
+        matched_nums = [c for c in num_ranked if c.lower() in q_low]
+        matched_cats = [c for c in cat_ranked if c.lower() in q_low]
+        primary_num = matched_nums[0] if matched_nums else (num_ranked[0] if num_ranked else None)
+        second_num = matched_nums[1] if len(matched_nums) > 1 else (num_ranked[1] if len(num_ranked) > 1 else primary_num)
+        primary_cat = matched_cats[0] if matched_cats else (cat_ranked[0] if cat_ranked else None)
+
+        built_charts: list[ChartResponse] = []
+        specs: list[ChartRequest] = []
+        if "pie" in q_low and "bar" in q_low and primary_cat:
+            specs.append(ChartRequest(chart_type="bar", x_column=primary_cat, y_column=primary_num, aggregation="sum" if primary_num else "count", limit=10))
+            specs.append(ChartRequest(chart_type="pie", x_column=primary_cat, y_column=primary_num, aggregation="sum" if primary_num else "count", limit=8))
+        elif "trend" in q_low and profile.datetime_columns:
+            dcol = profile.datetime_columns[0]
+            if primary_num:
+                specs.append(ChartRequest(chart_type="line", x_column=dcol, y_column=primary_num, aggregation="sum", limit=24))
+            if second_num and second_num != primary_num:
+                specs.append(ChartRequest(chart_type="line", x_column=dcol, y_column=second_num, aggregation="sum", limit=24))
+        else:
+            if primary_cat:
+                specs.append(ChartRequest(chart_type="bar", x_column=primary_cat, y_column=primary_num, aggregation="sum" if primary_num else "count", limit=10))
+                specs.append(ChartRequest(chart_type="pie", x_column=primary_cat, y_column=primary_num, aggregation="sum" if primary_num else "count", limit=8))
+            if profile.datetime_columns:
+                specs.append(ChartRequest(chart_type="line", x_column=profile.datetime_columns[0], y_column=primary_num, aggregation="sum" if primary_num else "count", limit=24))
+                if second_num and second_num != primary_num and len(specs) < 3:
+                    specs.append(ChartRequest(chart_type="line", x_column=profile.datetime_columns[0], y_column=second_num, aggregation="sum", limit=24))
+            if len(num_ranked) >= 2 and len(specs) < 3:
+                specs.append(ChartRequest(chart_type="scatter", x_column=num_ranked[0], y_column=num_ranked[1], aggregation="sum", limit=250))
+
+        for sp in specs[:3]:
+            try:
+                built_charts.append(generate_chart_data(df, profile, sp))
+            except ChartValidationError:
+                continue
+
+        elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+        titles = ", ".join(c.title for c in built_charts)
+        return QueryResponse(
+            dataset_id=profile.dataset_id,
+            filename=profile.filename,
+            question=question,
+            route="deterministic",
+            mode=mode,  # type: ignore[arg-type]
+            scope=scope,
+            answer=(
+                f"Generated {len(built_charts)} chart(s) for {profile.filename}: {titles}. "
+                "You can add, edit, compare, or export these charts to PDF directly."
+            ) if built_charts else "Could not generate compatible charts for this dataset schema.",
+            analytical_method="Multi-Chart DuckDB & Pandas Generator",
+            chart=built_charts[0] if built_charts else None,
+            charts=built_charts,
+            provenance={"source_dataset": profile.filename, "scope": scope, "chart_count": len(built_charts), "route": route, "mode": mode, "execution_ms": elapsed_ms},
             llm_called=False,
             tokens_used=0,
             execution_ms=elapsed_ms,

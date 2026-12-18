@@ -18,6 +18,7 @@ from app.services.analytics import (
 )
 from app.services.anomaly import detect_iqr_anomalies
 from app.services.charts import ChartValidationError, generate_chart_data
+from app.services.chart_comparator import compare_charts
 from app.services.cleaner import CleaningRequest, apply_cleaning_operations
 from app.services.comparator import compare_datasets_side_by_side
 from app.services.data_quality import evaluate_data_quality
@@ -39,6 +40,7 @@ StepType = Literal[
     "cleaning_preview",
     "compare_datasets",
     "generate_code",
+    "compare_charts",
 ]
 
 ALLOWED_STEP_TYPES: set[str] = {
@@ -55,6 +57,7 @@ ALLOWED_STEP_TYPES: set[str] = {
     "cleaning_preview",
     "compare_datasets",
     "generate_code",
+    "compare_charts",
 }
 
 
@@ -146,6 +149,20 @@ PREBUILT_WORKFLOWS: list[dict[str, Any]] = [
         "steps": [
             {"type": "profile_dataset", "config": {}},
             {"type": "generate_code", "config": {}},
+        ],
+    },
+    {
+        "workflow_id": "wf_visual_intelligence",
+        "name": "Visual Intelligence — Chart Comparison",
+        "description": "Create multiple visualizations, validate compatibility, compare results, and export a PDF report.",
+        "required_capabilities": ["any_dataset"],
+        "steps": [
+            {"type": "profile_dataset", "config": {}},
+            {"type": "generate_chart", "config": {}},
+            {"type": "category_comparison", "config": {}},
+            {"type": "compare_charts", "config": {}},
+            {"type": "generate_summary", "config": {}},
+            {"type": "export_report", "config": {}},
         ],
     },
     {
@@ -419,6 +436,22 @@ def execute_workflow_steps(
                 py_str, _ = generate_equivalent_pandas_code(plan, profile)
                 step_rec["summary"] = f"Generated DuckDB SQL and equivalent Pandas script for {profile.filename}."
                 findings.append(f"SQL:\n{sql_str}\n\nPython (Pandas):\n{py_str or ''}")
+
+            elif stype == "compare_charts":
+                step_rec["engine"] = "duckdb/pandas"
+                if len(charts) < 2:
+                    step_rec["status"] = "skipped"
+                    step_rec["summary"] = "Skipped: fewer than 2 charts were generated for comparison."
+                else:
+                    cmp_out = compare_charts([c.model_dump() for c in charts[:2]])
+                    step_rec["summary"] = cmp_out["summary"]
+                    findings.append(cmp_out["summary"])
+                    if cmp_out.get("overlap_rows"):
+                        tables.append({
+                            "title": "Chart Comparison Differences",
+                            "columns": ["category", "chart_1_value", "chart_2_value", "abs_diff", "pct_diff"],
+                            "rows": cmp_out["overlap_rows"][:10],
+                        })
 
             elif stype == "compare_datasets":
                 if secondary_df is None or secondary_profile is None:

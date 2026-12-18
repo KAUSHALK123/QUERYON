@@ -20,6 +20,7 @@ AnalysisType = Literal[
     "duplicates",
     "anomalies",
     "pdf_report",
+    "multi_chart",
     "clarification",
     "unsupported",
 ]
@@ -118,6 +119,7 @@ class QueryResponse(BaseModel):
     sql_params: list[Any] = Field(default_factory=list)
     analytical_method: str
     chart: Optional[ChartResponse] = None
+    charts: list[ChartResponse] = Field(default_factory=list)
     data_quality_warnings: list[str] = Field(default_factory=list)
     assumptions: list[str] = Field(default_factory=list)
     clarification_options: list[str] = Field(default_factory=list)
