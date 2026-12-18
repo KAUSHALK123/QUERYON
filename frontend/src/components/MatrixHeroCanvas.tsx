@@ -160,16 +160,16 @@ export function MatrixHeroCanvas({ containerRef }: MatrixHeroCanvasProps) {
           const drawX = cx - drawW * 0.5;
 
           if (cosA < 0) {
-            // Back side revealed -> calm Matrix green
-            const lum = Math.min(0.58, 0.22 + Math.abs(cosA) * 0.36);
-            ctx.fillStyle = `rgba(16, 210, 74, ${lum.toFixed(3)})`;
+            // Back side revealed -> slightly brighter balanced Matrix green
+            const lum = Math.min(0.76, 0.28 + Math.abs(cosA) * 0.48);
+            ctx.fillStyle = `rgba(0, 235, 72, ${lum.toFixed(3)})`;
             ctx.fillRect(drawX, y, drawW, TILE_SIZE);
           } else {
             // Front side rotating toward edge-on
             const edgeGlow = 1 - scaleX;
             ctx.fillStyle = `rgba(22, 34, 46, ${(0.42 + edgeGlow * 0.28).toFixed(3)})`;
             ctx.fillRect(drawX, y, drawW, TILE_SIZE);
-            ctx.strokeStyle = `rgba(16, 210, 74, ${(edgeGlow * 0.28).toFixed(3)})`;
+            ctx.strokeStyle = `rgba(0, 235, 72, ${(edgeGlow * 0.36).toFixed(3)})`;
             ctx.strokeRect(drawX + 0.5, y + 0.5, Math.max(0.5, drawW - 1), TILE_SIZE - 1);
           }
         }
