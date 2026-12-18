@@ -289,13 +289,38 @@ export function LandingPage() {
           </div>
 
           {/* Minimal Footer */}
-          <footer className="pt-4 border-t border-black/10 flex flex-wrap items-center justify-between gap-4 text-xs text-[#686D70]">
+          <footer className="pt-4 border-t border-black/10 flex flex-wrap items-center justify-between gap-3 text-[11px] text-[#686D70]">
             <div className="flex items-center gap-2">
-              <QueryonLogo className="w-5 h-5" />
-              <span className="font-cursive text-base font-bold text-[#202020]">Queryon</span>
-              <span>· AI-Powered Data Analyst</span>
+              <QueryonLogo className="w-4 h-4" />
+              <span className="font-cursive text-sm font-bold text-[#202020]">Queryon</span>
+              <span>· Built by Kaushal K</span>
             </div>
-            <span>DuckDB · Pandas · FastAPI · React</span>
+            <div className="flex flex-wrap items-center gap-3">
+              <a
+                href="mailto:kaushalk123000@gmail.com"
+                className="hover:text-[#202020] transition"
+              >
+                kaushalk123000@gmail.com
+              </a>
+              <span>·</span>
+              <a
+                href="https://github.com/KAUSHALK123/QUERYON"
+                target="_blank"
+                rel="noreferrer"
+                className="hover:text-[#202020] transition"
+              >
+                GitHub
+              </a>
+              <span>·</span>
+              <a
+                href={typeof window !== 'undefined' ? window.location.origin : '/'}
+                className="hover:text-[#202020] transition"
+              >
+                {typeof window !== 'undefined'
+                  ? window.location.host
+                  : 'queryon.vercel.app'}
+              </a>
+            </div>
           </footer>
         </motion.div>
       </section>
