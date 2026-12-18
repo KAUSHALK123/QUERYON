@@ -11,15 +11,9 @@ QUERYON is a hybrid-NLP CSV data analytics platform where **the LLM interprets q
 
 ## Demo
 
-Demo video — 10–30 seconds.
+- **Watch / Download Demo Video:** [`docs/demo/demo-queryon.mp4`](docs/demo/demo-queryon.mp4) ([Direct Raw MP4](https://github.com/KAUSHALK123/QUERYON/raw/main/docs/demo/demo-queryon.mp4))
 
-[Demo video will be added before final submission — upload to `docs/demo/` or link in GitHub Releases.]
-
-Suggested recording sequence:
-1. Upload a CSV (`sample_data/sales_data.csv` or multi-file batch).
-2. Ask a natural-language question in Central Chat and inspect the **Code Inspector** (executed DuckDB SQL + equivalent Pandas code).
-3. Switch to **Chart Studio** (`Multi-Chart Workspace` + `Predictive Analytics` forecasting & What-If simulator).
-4. Export a **PDF Report** with embedded charts, MAE/RMSE metrics, and insights.
+https://github.com/KAUSHALK123/QUERYON/raw/main/docs/demo/demo-queryon.mp4
 
 ---
 
