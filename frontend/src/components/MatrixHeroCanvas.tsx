@@ -28,6 +28,8 @@ export function MatrixHeroCanvas({ containerRef }: MatrixHeroCanvasProps) {
     let angles = new Float32Array(0);
     let mouseX = -9999;
     let mouseY = -9999;
+    let targetMouseX = -9999;
+    let targetMouseY = -9999;
     let rafId: number | null = null;
     let width = 0;
     let height = 0;
@@ -70,6 +72,25 @@ export function MatrixHeroCanvas({ containerRef }: MatrixHeroCanvasProps) {
       rafId = null;
       ctx.clearRect(0, 0, width, height);
       let needsNext = false;
+
+      // Smooth cursor interpolation
+      if (targetMouseX > -1000 && targetMouseY > -1000) {
+        if (mouseX < -1000) {
+          mouseX = targetMouseX;
+          mouseY = targetMouseY;
+        } else {
+          const mdx = targetMouseX - mouseX;
+          const mdy = targetMouseY - mouseY;
+          if (Math.abs(mdx) > 0.3 || Math.abs(mdy) > 0.3) {
+            mouseX += mdx * 0.16;
+            mouseY += mdy * 0.16;
+            needsNext = true;
+          }
+        }
+      } else if (mouseX > -1000) {
+        mouseX = -9999;
+        mouseY = -9999;
+      }
 
       // Prune finished click ripple waves
       const maxWaveR = Math.hypot(width, height) + 80;
@@ -115,7 +136,7 @@ export function MatrixHeroCanvas({ containerRef }: MatrixHeroCanvasProps) {
           let angle = angles[idx];
           const diff = target - angle;
           if (Math.abs(diff) > 0.004) {
-            angle += diff * 0.22;
+            angle += diff * 0.14;
             angles[idx] = angle;
             needsNext = true;
           } else if (angle !== target) {
@@ -139,16 +160,16 @@ export function MatrixHeroCanvas({ containerRef }: MatrixHeroCanvasProps) {
           const drawX = cx - drawW * 0.5;
 
           if (cosA < 0) {
-            // Back side revealed -> Matrix green (#00FF41)
-            const lum = Math.min(1, 0.35 + Math.abs(cosA) * 0.65);
-            ctx.fillStyle = `rgba(0, 255, 65, ${lum.toFixed(3)})`;
+            // Back side revealed -> calm Matrix green
+            const lum = Math.min(0.58, 0.22 + Math.abs(cosA) * 0.36);
+            ctx.fillStyle = `rgba(16, 210, 74, ${lum.toFixed(3)})`;
             ctx.fillRect(drawX, y, drawW, TILE_SIZE);
           } else {
             // Front side rotating toward edge-on
             const edgeGlow = 1 - scaleX;
-            ctx.fillStyle = `rgba(22, 34, 46, ${(0.45 + edgeGlow * 0.35).toFixed(3)})`;
+            ctx.fillStyle = `rgba(22, 34, 46, ${(0.42 + edgeGlow * 0.28).toFixed(3)})`;
             ctx.fillRect(drawX, y, drawW, TILE_SIZE);
-            ctx.strokeStyle = `rgba(0, 255, 65, ${(edgeGlow * 0.45).toFixed(3)})`;
+            ctx.strokeStyle = `rgba(16, 210, 74, ${(edgeGlow * 0.28).toFixed(3)})`;
             ctx.strokeRect(drawX + 0.5, y + 0.5, Math.max(0.5, drawW - 1), TILE_SIZE - 1);
           }
         }
@@ -171,14 +192,14 @@ export function MatrixHeroCanvas({ containerRef }: MatrixHeroCanvasProps) {
     const handleMouseMove = (e: MouseEvent) => {
       if (prefersReduced || isTouch) return;
       const rect = container.getBoundingClientRect();
-      mouseX = e.clientX - rect.left;
-      mouseY = e.clientY - rect.top;
+      targetMouseX = e.clientX - rect.left;
+      targetMouseY = e.clientY - rect.top;
       scheduleFrame();
     };
 
     const handleMouseLeave = () => {
-      mouseX = -9999;
-      mouseY = -9999;
+      targetMouseX = -9999;
+      targetMouseY = -9999;
       if (!prefersReduced && !isTouch) scheduleFrame();
     };
 

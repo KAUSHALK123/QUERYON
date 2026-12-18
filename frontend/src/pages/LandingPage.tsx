@@ -16,9 +16,9 @@ export function LandingPage() {
     offset: ['start start', 'end start'],
   });
 
-  const titleScale = useTransform(scrollYProgress, [0, 1], prefersReduced ? [1, 1] : [1, 0.88]);
-  const titleY = useTransform(scrollYProgress, [0, 1], prefersReduced ? [0, 0] : [0, 40]);
-  const glowY = useTransform(scrollYProgress, [0, 1], prefersReduced ? [0, 0] : [0, -64]);
+  const titleScale = useTransform(scrollYProgress, [0, 1], prefersReduced ? [1, 1] : [1, 0.94]);
+  const titleY = useTransform(scrollYProgress, [0, 1], prefersReduced ? [0, 0] : [0, 22]);
+  const glowY = useTransform(scrollYProgress, [0, 1], prefersReduced ? [0, 0] : [0, -32]);
 
   const primaryCtaTarget = user ? '/app' : '/register';
 
