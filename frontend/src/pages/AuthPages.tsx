@@ -60,7 +60,7 @@ function SupabaseConfigNotice() {
 }
 
 export function LoginPage() {
-  const { user, supabaseConfigured, signIn, resetPassword } = useAuth();
+  const { user, supabaseConfigured, authError, signIn, resetPassword, resendConfirmation } = useAuth();
   const navigate = useNavigate();
 
   const [email, setEmail] = useState('');
@@ -69,6 +69,7 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resetSent, setResetSent] = useState(false);
+  const [confirmSent, setConfirmSent] = useState(false);
 
   if (user) {
     return <Navigate to="/app" replace />;
@@ -160,9 +161,31 @@ export function LoginPage() {
           </div>
         </div>
 
-        {error && (
-          <div className="rounded-xl border border-red-400/35 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-200">
-            {error}
+        {(error || authError) && (
+          <div className="rounded-xl border border-red-400/35 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-200 space-y-2">
+            <div>{error || authError}</div>
+            {(error || authError || '').toLowerCase().includes('not confirmed') && email.trim() && (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await resendConfirmation(email.trim());
+                    setConfirmSent(true);
+                    setError(null);
+                  } catch (e) {
+                    setError(e instanceof Error ? e.message : 'Could not resend confirmation email.');
+                  }
+                }}
+                className="underline font-semibold text-[#D2F45C]"
+              >
+                Resend confirmation email
+              </button>
+            )}
+          </div>
+        )}
+        {confirmSent && (
+          <div className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
+            Confirmation email resent to {email}. Click the link in your inbox (or disable Confirm Email in Supabase Dashboard).
           </div>
         )}
         {resetSent && (

@@ -41,6 +41,7 @@ def _make_jwt(
 
 
 def test_auth_required_rejects_missing_expired_and_invalid_tokens(monkeypatch):
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
     monkeypatch.setenv("SUPABASE_JWT_SECRET", TEST_SECRET)
     monkeypatch.setenv("AUTH_REQUIRED", "true")
 
@@ -58,6 +59,7 @@ def test_auth_required_rejects_missing_expired_and_invalid_tokens(monkeypatch):
 
 
 def test_rbac_roles_grants_and_privilege_escalation_prevention(monkeypatch):
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
     monkeypatch.setenv("SUPABASE_JWT_SECRET", TEST_SECRET)
     monkeypatch.setenv("INITIAL_ADMIN_EMAIL", "admin@queryon.dev")
     monkeypatch.setenv("AUTH_REQUIRED", "true")

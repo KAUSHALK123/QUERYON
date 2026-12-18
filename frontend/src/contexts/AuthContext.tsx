@@ -14,7 +14,8 @@ interface AuthContextValue {
   signUp: (name: string, email: string, password: string) => Promise<{ needsEmailConfirmation: boolean }>;
   signOut: () => Promise<void>;
   resetPassword: (email: string) => Promise<void>;
-  refreshProfile: () => Promise<void>;
+  resendConfirmation: (email: string) => Promise<void>;
+  refreshProfile: () => Promise<AuthUser | null>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -34,9 +35,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAuthError(null);
       const res = await getAuthMe();
       setUser(res.user);
+      return res.user;
     } catch (err) {
       setUser(null);
-      setAuthError(err instanceof Error ? err.message : 'Unable to verify session.');
+      const msg = err instanceof Error ? err.message : 'Unable to verify session.';
+      setAuthError(msg);
+      return null;
     }
   }, []);
 
@@ -106,7 +110,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) throw new Error(error.message);
     setSession(data.session);
     syncToken(data.session);
-    await refreshProfile();
+    const verified = await refreshProfile();
+    if (!verified) {
+      throw new Error('Signed in with Supabase, but backend session verification failed. Restart the FastAPI backend so it loads SUPABASE_URL.');
+    }
   };
 
   const signUp = async (name: string, email: string, password: string) => {
@@ -150,6 +157,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) throw new Error(error.message);
   };
 
+  const resendConfirmation = async (email: string) => {
+    if (!supabase) {
+      throw new Error('Supabase Auth is not configured.');
+    }
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email,
+      options: { emailRedirectTo: `${window.location.origin}/login` },
+    });
+    if (error) throw new Error(error.message);
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -162,6 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signUp,
         signOut,
         resetPassword,
+        resendConfirmation,
         refreshProfile,
       }}
     >
